@@ -1,0 +1,110 @@
+"use client";
+
+import * as React from "react";
+import { ArrowRight, CircleCheck, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import type { Currency, PaymentDTO, PaymentMethod, TripDetailResponse } from "@/lib/contracts";
+import { api } from "@/lib/client/api";
+import { toastError } from "@/lib/client/errors";
+import { revalidateTrip } from "@/lib/client/hooks";
+import { formatMinor } from "@/lib/domain";
+import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/alert-dialog";
+import { Money } from "@/components/ui/money";
+import { formatShortDate } from "./format";
+import type { MemberLookup } from "./use-member-lookup";
+
+export const METHOD_LABEL: Record<PaymentMethod, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other" };
+
+interface PaymentsListProps {
+  tripId: string;
+  currency: Currency;
+  payments: PaymentDTO[];
+  detail: Pick<TripDetailResponse, "me">;
+  lookup: MemberLookup;
+  className?: string;
+}
+
+/** Recorded settlement payments, newest first, each marked done; delete for its creator or an admin. */
+export function PaymentsList({ tripId, currency, payments, detail, lookup, className }: PaymentsListProps) {
+  const confirm = useConfirm();
+  const [deleting, setDeleting] = React.useState<string | null>(null);
+  const sorted = React.useMemo(
+    () => [...payments].sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))),
+    [payments],
+  );
+
+  const remove = async (p: PaymentDTO) => {
+    const ok = await confirm({
+      title: "Delete this payment?",
+      description: `${lookup.label(p.fromUserId)} → ${lookup.label(p.toUserId)}, ${formatMinor(p.amountMinor, currency)}. Balances will go back to what they were before it was recorded.`,
+      confirmLabel: "Delete payment",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setDeleting(p.id);
+    try {
+      await api.deletePayment(tripId, p.id);
+      toast.success("Payment deleted");
+      await revalidateTrip(tripId);
+    } catch (e) {
+      toastError(e, "Couldn't delete payment");
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  return (
+    <ul className={cn("divide-y", className)}>
+      {sorted.map((p) => {
+        const canDelete = detail.me.role === "admin" || p.createdBy === detail.me.userId;
+        return (
+          <li key={p.id} className="flex min-h-14 items-center gap-3 py-3">
+            <CircleCheck aria-label="Paid" className="size-5 shrink-0 text-success" />
+            <span className="flex shrink-0 items-center" aria-hidden>
+              <Avatar name={lookup.name(p.fromUserId)} color={lookup.color(p.fromUserId)} size="xs" decorative />
+              <ArrowRight className="mx-0.5 size-3 text-muted-foreground" />
+              <Avatar name={lookup.name(p.toUserId)} color={lookup.color(p.toUserId)} size="xs" decorative />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium leading-snug">
+                <span className="font-semibold">{lookup.label(p.fromUserId)}</span>{" "}
+                paid{" "}
+                <span className="font-semibold">{lookup.isMe(p.toUserId) ? "you" : lookup.name(p.toUserId)}</span>
+              </p>
+              <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                <span>{formatShortDate(p.date)}</span>
+                <span aria-hidden>·</span>
+                <span>{METHOD_LABEL[p.method]}</span>
+                {p.note ? (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span className="truncate">{p.note}</span>
+                  </>
+                ) : null}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Money minor={p.amountMinor} currency={currency} className="text-sm font-semibold" />
+              {canDelete ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Delete payment from ${lookup.name(p.fromUserId)} to ${lookup.name(p.toUserId)}`}
+                  loading={deleting === p.id}
+                  onClick={() => remove(p)}
+                  data-print-hide
+                  className="text-muted-foreground hover:text-danger"
+                >
+                  {deleting === p.id ? null : <Trash2 aria-hidden />}
+                </Button>
+              ) : null}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
