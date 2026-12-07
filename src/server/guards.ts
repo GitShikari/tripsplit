@@ -34,7 +34,8 @@ export async function requireMember(tripIdParam: unknown, user: UserDoc): Promis
     user,
     trip,
     membership,
-    isAdmin: membership.role === "admin",
+    // Admin powers end when the member leaves; an active admin can re-activate them.
+    isAdmin: membership.role === "admin" && membership.effectiveTo === null,
     isActive: membership.effectiveTo === null,
   };
 }

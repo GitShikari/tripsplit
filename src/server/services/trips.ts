@@ -484,6 +484,8 @@ export async function leaveTrip(ctx: MemberContext): Promise<TripDetailResponse>
       effectiveTo: null,
     });
     if (othersActive > 0) throw validation(lastAdminMessage);
+    // A left admin has no admin powers, so letting the only admin leave would orphan the trip.
+    throw validation("You're the only one on this trip. Delete it from Settings if you no longer need it.");
   } else if (membership.role === "admin") {
     requireAdminRemains = true;
   }

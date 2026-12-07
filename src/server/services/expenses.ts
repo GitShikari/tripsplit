@@ -1,7 +1,7 @@
 import "server-only";
 import { ObjectId } from "mongodb";
 import type { ExpenseDTO, ExpenseInput, UpdateExpenseInput } from "@/lib/contracts";
-import { computeSplits, formatMinor, ineligibleParticipantIds, isDomainError } from "@/lib/domain";
+import { addDays, computeSplits, formatMinor, ineligibleParticipantIds, isDomainError } from "@/lib/domain";
 import { logActivity, q } from "@/server/activity";
 import { collections } from "@/server/db";
 import { isValidDateStr, prettyDate } from "@/server/dates";
@@ -42,6 +42,8 @@ interface Validated {
   stopId: string | null;
 }
 
+const EXPENSE_DATE_SLACK_DAYS = 366;
+
 /**
  * Shared create/edit validation: membership of payer and participants, the
  * late-joiner rule, stop existence, and server-side split computation.
@@ -56,6 +58,13 @@ function validateExpense(
   allowedOverrides: Set<string>,
 ): Validated {
   if (!isValidDateStr(input.date)) throw validation("date: not a real calendar date", { date: ["Not a real calendar date"] });
+  // A mistyped year would otherwise stretch the day-wise report across centuries and break it for everyone.
+  const earliest = addDays(trip.startDate, -EXPENSE_DATE_SLACK_DAYS);
+  const latest = addDays(trip.endDate, EXPENSE_DATE_SLACK_DAYS);
+  if (input.date < "2000-01-01" || input.date > "2100-12-31" || input.date < earliest || input.date > latest) {
+    const message = `The date must be within a year of the trip (${prettyDate(trip.startDate)} – ${prettyDate(trip.endDate)}).`;
+    throw validation(message, { date: [message] });
+  }
 
   if (!members.has(input.paidBy)) {
     throw validation("The payer must be a member of this trip.", { paidBy: ["Not a member of this trip"] });
@@ -179,6 +188,7 @@ async function loadExpenseForEdit(ctx: MemberContext, expenseId: ObjectId, verb:
     throw new ApiError("FORBIDDEN", `Only the person who added or paid for this expense, or an admin, can ${verb} it.`);
   }
   assertOpen(ctx.trip);
+  assertActive(ctx);
   return existing;
 }
 

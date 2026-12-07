@@ -82,6 +82,8 @@ export function safeRedirectPath(next: string | null | undefined, fallback = "/t
     const url = new URL(next, base);
     if (url.origin !== base) return fallback;
     const path = url.pathname + url.search + url.hash;
+    // URL parsing collapses dot segments ("/.//evil.com" → "//evil.com"), so re-check the normalised path.
+    if (path.startsWith("//") || path.startsWith("/\\")) return fallback;
     // Don't bounce back into the auth pages themselves.
     if (path.startsWith("/login") || path.startsWith("/signup")) return fallback;
     return path;

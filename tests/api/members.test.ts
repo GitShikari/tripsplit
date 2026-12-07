@@ -95,10 +95,10 @@ describe("members and roles", () => {
     });
     expect(paid.status).toBe(201);
 
-    // With no other active members the admin may leave.
-    const alone = await aman.post<TripDetailResponse>(`/api/trips/${d.trip.id}/leave`);
-    expect(alone.status).toBe(200);
-    expect(alone.data.me.status).toBe("left");
+    // The only remaining admin can never leave: a left admin has no powers, which would orphan the trip.
+    const alone = await aman.post(`/api/trips/${d.trip.id}/leave`);
+    expect(alone.status).toBe(422);
+    expect(alone.error?.message).toMatch(/delete it from settings/i);
   });
 
   it("leave before the member's start date uses effectiveFrom", async () => {
