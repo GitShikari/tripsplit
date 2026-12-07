@@ -2,26 +2,189 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@media (prefers-color-scheme: dark) {
+/*
+ * TripSplit design tokens. Values are bare HSL channels so Tailwind can add
+ * opacity (`bg-primary/10`). Contrast pairs were checked against WCAG AA in
+ * both themes — see docs/DESIGN.md before changing them.
+ */
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+    --background: 40 30% 98%;
+    --foreground: 24 14% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 24 14% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 24 14% 11%;
+    --muted: 38 22% 94%;
+    --muted-foreground: 25 7% 38%;
+    --border: 34 16% 88%;
+    --input: 30 10% 64%;
+    --ring: 173 74% 30%;
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+    --primary: 173 74% 25%;
+    --primary-foreground: 40 40% 98%;
+    --secondary: 166 32% 92%;
+    --secondary-foreground: 174 62% 17%;
+    --accent: 18 88% 55%;
+    --accent-foreground: 20 70% 10%;
+
+    --success: 152 62% 29%;
+    --success-foreground: 0 0% 100%;
+    --warning: 28 92% 33%;
+    --warning-foreground: 0 0% 100%;
+    --danger: 2 70% 46%;
+    --danger-foreground: 0 0% 100%;
+    --info: 210 75% 40%;
+    --info-foreground: 0 0% 100%;
+
+    /* Expense categories (Okabe–Ito-derived, icon always shown alongside). */
+    --cat-stay: 204 80% 40%;
+    --cat-food: 36 95% 42%;
+    --cat-transport: 164 85% 30%;
+    --cat-activities: 328 62% 50%;
+    --cat-shopping: 262 52% 56%;
+    --cat-other: 28 8% 48%;
+
+    /* Travel modes (route legs, map polylines). */
+    --mode-car: 10 78% 50%;
+    --mode-bus: 36 95% 36%;
+    --mode-train: 210 85% 42%;
+    --mode-flight: 262 55% 56%;
+    --mode-bike: 148 65% 33%;
+    --mode-walk: 330 62% 50%;
+    --mode-ferry: 188 85% 34%;
+    --mode-other: 28 8% 48%;
+
+    --shadow-color: 24 30% 18%;
+    --radius: 1rem;
+  }
+
+  .dark {
+    --background: 24 14% 7%;
+    --foreground: 38 22% 93%;
+    --card: 24 12% 10%;
+    --card-foreground: 38 22% 93%;
+    --popover: 24 12% 11%;
+    --popover-foreground: 38 22% 93%;
+    --muted: 24 9% 15%;
+    --muted-foreground: 32 10% 66%;
+    --border: 24 9% 19%;
+    --input: 26 8% 38%;
+    --ring: 168 60% 50%;
+
+    --primary: 168 62% 47%;
+    --primary-foreground: 172 70% 8%;
+    --secondary: 170 28% 16%;
+    --secondary-foreground: 166 45% 86%;
+    --accent: 22 95% 62%;
+    --accent-foreground: 20 70% 9%;
+
+    --success: 150 55% 52%;
+    --success-foreground: 152 70% 8%;
+    --warning: 38 92% 58%;
+    --warning-foreground: 30 80% 9%;
+    --danger: 2 85% 68%;
+    --danger-foreground: 0 70% 10%;
+    --info: 208 85% 66%;
+    --info-foreground: 210 70% 10%;
+
+    --cat-stay: 204 85% 64%;
+    --cat-food: 38 92% 58%;
+    --cat-transport: 164 65% 48%;
+    --cat-activities: 328 70% 70%;
+    --cat-shopping: 262 70% 74%;
+    --cat-other: 30 8% 62%;
+
+    --mode-car: 10 85% 64%;
+    --mode-bus: 40 92% 56%;
+    --mode-train: 208 90% 64%;
+    --mode-flight: 262 75% 74%;
+    --mode-bike: 148 55% 52%;
+    --mode-walk: 330 70% 70%;
+    --mode-ferry: 186 70% 52%;
+    --mode-other: 30 8% 62%;
+
+    --shadow-color: 0 0% 0%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    @apply min-h-dvh bg-background font-sans text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  ::selection {
+    @apply bg-primary/20;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply tracking-tight;
+    text-wrap: balance;
+  }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Bottom padding for pages that sit above the mobile trip tab bar. */
+  .pb-bottom-nav {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 768px) {
+    .pb-bottom-nav {
+      padding-bottom: 2.5rem;
+    }
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  /* Soft brand wash used behind hero and auth panels. */
+  .bg-brand-wash {
+    background-image:
+      radial-gradient(60% 60% at 15% 10%, hsl(var(--primary) / 0.12), transparent 70%),
+      radial-gradient(50% 50% at 90% 20%, hsl(var(--accent) / 0.12), transparent 70%);
+  }
+  .bg-dot-grid {
+    background-image: radial-gradient(hsl(var(--foreground) / 0.08) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
