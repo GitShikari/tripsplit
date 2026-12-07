@@ -16,5 +16,8 @@ export default defineConfig({
     hookTimeout: 120_000,
     pool: "forks",
     poolOptions: { forks: { singleFork: true } },
+    // One in-memory MongoDB replica set for the whole run; each test file gets its own database.
+    globalSetup: ["tests/setup/global-setup.ts"],
+    setupFiles: ["tests/setup/env.ts"],
   },
 });
