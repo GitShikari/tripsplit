@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { StopDTO, SuggestionsDTO, SuggestionsResponse } from "@/lib/contracts";
+import type { SuggestionsDTO, SuggestionsResponse } from "@/lib/contracts";
 import { cacheGet, cacheSet, normalizeCacheKey } from "@/server/cache";
 import { ApiError } from "@/server/errors";
 import { requireTripMember } from "@/server/guards";

@@ -4,7 +4,7 @@ Plan a multi-stop trip together, track shared expenses as you go, and settle up 
 
 Built for the **GDG IIT Patna × Hack2Skill** TripSplit challenge.
 
-- **Live site:** _add deployed URL_
+- **Live site:** https://tripsplit-gdg-tawny.vercel.app
 - **Demo:** click **Try the live demo** on the landing page. You get a private, pre-filled Rajasthan trip (Delhi → Jaipur → Ajmer → Pushkar → Udaipur) and can switch between its four members to see the trip through each person's eyes. No sign-up needed.
 
 ![Landing page](docs/screenshots/landing.png)
