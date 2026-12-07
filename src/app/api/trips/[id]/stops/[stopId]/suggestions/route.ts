@@ -110,9 +110,16 @@ async function askGemini(apiKey: string, prompt: string): Promise<GuideResult> {
       },
     );
     if (res.status === 429) return { ok: false, reason: "The AI guide is busy right now. Please try again later." };
-    if (!res.ok) return { ok: false, reason: "AI suggestions are temporarily unavailable." };
+    if (!res.ok) {
+      // The provider's error body never contains our key; log it so misconfiguration is diagnosable.
+      console.error("[suggestions] Gemini responded", res.status, (await res.text()).slice(0, 300));
+      return { ok: false, reason: "AI suggestions are temporarily unavailable." };
+    }
     const body = geminiResponseSchema.safeParse(await res.json());
-    if (!body.success) return { ok: false, reason: "AI suggestions are temporarily unavailable." };
+    if (!body.success) {
+      console.error("[suggestions] Unexpected Gemini response shape", body.error.issues.slice(0, 3));
+      return { ok: false, reason: "AI suggestions are temporarily unavailable." };
+    }
     if (body.data.promptFeedback?.blockReason) {
       return { ok: false, reason: "The AI couldn't write a guide for this place." };
     }
