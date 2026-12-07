@@ -75,7 +75,7 @@ export function AvatarStack({ people, max = 4, size = "sm", className }: AvatarS
           muted={p.muted}
           size={size}
           decorative
-          className={cn("ring-2 ring-card", i > 0 && (size === "xs" ? "-ml-1.5" : "-ml-2"))}
+          className={cn("ring-2 ring-card", i > 0 && (size === "xs" ? "-ml-1" : "-ml-2"))}
         />
       ))}
       {extra > 0 ? (

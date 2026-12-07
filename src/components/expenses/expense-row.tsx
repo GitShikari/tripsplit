@@ -55,7 +55,7 @@ export const ExpenseRow = React.memo(function ExpenseRow({ expense, currency, lo
         <CategoryIcon category={expense.category} decorative />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate font-semibold">{expense.title}</p>
+            <p className="line-clamp-2 break-words font-semibold leading-snug">{expense.title}</p>
             {expense.isFixed ? (
               <Badge variant="info" size="sm" className="hidden min-[400px]:inline-flex">
                 <Pin aria-hidden />
@@ -77,8 +77,10 @@ export const ExpenseRow = React.memo(function ExpenseRow({ expense, currency, lo
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           <Money minor={expense.amountMinor} currency={currency} className="font-bold" />
           {myShare ? (
-            <span className="text-xs text-muted-foreground">
-              your share <Money minor={myShare.amountMinor} currency={currency} className="font-semibold text-foreground" />
+            // Stacked on phones so the title column keeps enough width for real names.
+            <span className="flex flex-col items-end text-xs text-muted-foreground sm:block">
+              <span>your share </span>
+              <Money minor={myShare.amountMinor} currency={currency} className="font-semibold text-foreground" />
             </span>
           ) : (
             <span className="text-xs text-muted-foreground">not involved</span>

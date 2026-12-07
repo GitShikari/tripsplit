@@ -576,7 +576,7 @@ function PerPersonSection({
           <tbody className="divide-y">
             {rows.map((b) => (
               <tr key={b.userId}>
-                <th scope="row" className={cn(td, "max-w-0 pr-2 text-left font-normal")}>
+                <th scope="row" className={cn(td, "min-w-[6.5rem] max-w-0 pr-2 text-left font-normal")}>
                   <PersonCell userId={b.userId} lookup={lookup} />
                 </th>
                 <td className={cn(tdNum, "font-semibold")}>
@@ -811,7 +811,7 @@ function PaidVsConsumedSection({
                   const diff = b.paidMinor - b.shareMinor;
                   return (
                     <tr key={b.userId}>
-                      <th scope="row" className={cn(td, "max-w-0 pr-2 text-left font-normal")}>
+                      <th scope="row" className={cn(td, "min-w-[6.5rem] max-w-0 pr-2 text-left font-normal")}>
                         <PersonCell userId={b.userId} lookup={lookup} />
                       </th>
                       <td className={tdNum}>

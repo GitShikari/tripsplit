@@ -293,7 +293,7 @@ function LateJoinerExplainer() {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-8 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_1.1fr] lg:items-center">
           <ol className="flex flex-col gap-4">
             {steps.map((s) => (
               <li key={s.n} className="flex gap-4 rounded-xl border bg-card p-5 shadow-card">
@@ -314,7 +314,7 @@ function LateJoinerExplainer() {
               <p className="font-bold">Neha joins on day 4</p>
             </figcaption>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[22rem] text-sm">
+              <table className="w-full min-w-[18rem] text-sm">
                 <caption className="sr-only">How two expenses are split between four people</caption>
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">

@@ -87,7 +87,7 @@ function Stat({
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className="truncate">{label}</span>
       </dt>
-      <dd className="text-lg font-extrabold tabular-nums tracking-tight sm:text-xl">
+      <dd className="text-base font-extrabold tabular-nums tracking-tight min-[400px]:text-lg sm:text-xl">
         <span aria-hidden={srValue ? true : undefined}>{value}</span>
         {srValue ? <span className="sr-only">{srValue}</span> : null}
       </dd>

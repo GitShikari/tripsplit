@@ -247,6 +247,8 @@ export function DailyTrendCharts({
                 tickLine={false}
                 interval={many ? "preserveStartEnd" : 0}
                 minTickGap={8}
+                // Keeps the first/last date labels from being clipped at the chart edges.
+                padding={{ left: 18, right: 18 }}
               />
               <YAxis tickFormatter={compact(currency)} tick={AXIS_TICK} axisLine={false} tickLine={false} width={52} />
               <Tooltip

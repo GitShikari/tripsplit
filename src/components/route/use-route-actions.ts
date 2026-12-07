@@ -72,11 +72,17 @@ export function useRouteActions(tripId: string) {
     [run, tripId],
   );
 
-  /** Returns false (after toasting) when the reorder didn't go through. */
-  const reorder = React.useCallback(
+  // Reorders are compare-and-set on routeVersion. Two quick moves (e.g. "Move up" twice) would
+  // otherwise both send the version the user saw and the second would 409, so they run one at a
+  // time and a queued one builds on the version its predecessor returned.
+  const reorderQueue = React.useRef<Promise<unknown>>(Promise.resolve());
+  const inFlight = React.useRef(0);
+  const lastVersion = React.useRef<number | null>(null);
+
+  const reorderNow = React.useCallback(
     async (orderedIds: string[], routeVersion: number): Promise<boolean> => {
       try {
-        await run(
+        const trip = await run(
           () => api.reorderStops(tripId, { orderedIds, routeVersion }),
           (trip) => {
             const byId = new Map(trip.stops.map((s) => [s.id, s]));
@@ -84,8 +90,10 @@ export function useRouteActions(tripId: string) {
             return stops.length === trip.stops.length ? { ...trip, stops } : trip;
           },
         );
+        lastVersion.current = trip.routeVersion;
         return true;
       } catch (e) {
+        lastVersion.current = null;
         if (e instanceof ApiClientError && e.code === "CONFLICT") {
           toast.error("The route was changed by someone else — showing the latest. Try again.");
         } else {
@@ -95,6 +103,23 @@ export function useRouteActions(tripId: string) {
       }
     },
     [run, tripId],
+  );
+
+  /** Returns false (after toasting) when the reorder didn't go through. */
+  const reorder = React.useCallback(
+    (orderedIds: string[], routeVersion: number): Promise<boolean> => {
+      const queued = inFlight.current > 0;
+      inFlight.current += 1;
+      const task = reorderQueue.current.then(() =>
+        reorderNow(orderedIds, queued && lastVersion.current !== null ? lastVersion.current : routeVersion),
+      );
+      reorderQueue.current = task;
+      return task.finally(() => {
+        inFlight.current -= 1;
+        if (inFlight.current === 0) lastVersion.current = null;
+      });
+    },
+    [reorderNow],
   );
 
   return { updateStop, createStop, deleteStop, reorder };
