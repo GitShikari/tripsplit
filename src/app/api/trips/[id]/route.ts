@@ -1,7 +1,8 @@
 import { updateTripSchema, type TripDetailResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler, parseBody } from "@/server/http";
-import { buildTripDetail, deleteTrip, updateTrip } from "@/server/services/trips";
+import { buildTripDetail } from "@/server/services/trip-detail";
+import { deleteTrip, updateTrip } from "@/server/services/trips";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

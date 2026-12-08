@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { paymentInputSchema, type PaymentListResponse, type PaymentResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler, parseBody } from "@/server/http";
-import { createPayment, listPayments } from "@/server/services/money";
+import { createPayment, listPayments } from "@/server/services/payments";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

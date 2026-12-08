@@ -8,7 +8,8 @@ import { collections } from "@/server/db";
 import { addDays, todayInTimeZone } from "@/server/dates";
 import { toExpenseDTO } from "@/server/dto";
 import { ApiError } from "@/server/errors";
-import { insertTripWithUniqueCode, newStop } from "@/server/services/trips";
+import { insertTripWithUniqueCode } from "@/server/services/join";
+import { newStop } from "@/server/services/trips";
 import type { ActivityDoc, ExpenseDoc, MembershipDoc, PaymentDoc, StopDoc, TripDoc, UserDoc } from "@/server/types";
 
 export const PERSONA_KEYS = ["aman", "riya", "karan", "neha"] as const;

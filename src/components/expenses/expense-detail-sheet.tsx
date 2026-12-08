@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, MapPin, Pencil, Pin, StickyNote, Trash2, UserRound } from "lucide-react";
+import { Pencil, Pin, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ExpenseDTO, TripDetailResponse } from "@/lib/contracts";
 import { api } from "@/lib/client/api";
@@ -15,8 +15,8 @@ import { Button } from "@/components/ui/button";
 import { CategoryIcon, CATEGORY_META } from "@/components/ui/category-icon";
 import { Money } from "@/components/ui/money";
 import { ResponsiveSheet, ResponsiveSheetContent } from "@/components/ui/responsive-sheet";
-import { formatDayHeading } from "@/components/money/format";
 import type { MemberLookup } from "@/components/money/use-member-lookup";
+import { ExpenseMetaList } from "./expense-meta-list";
 import { splitDescription } from "./expense-row";
 import { canEditExpense } from "./permissions";
 import { OverrideBadge } from "./split-editor";
@@ -122,27 +122,7 @@ export function ExpenseDetailSheet({ tripId, detail, lookup, expense, open, onOp
             </div>
           </div>
 
-          <dl className="grid gap-3 text-sm">
-            <Meta icon={UserRound} label="Paid by">
-              <span className="inline-flex items-center gap-2">
-                <Avatar name={lookup.name(expense.paidBy)} color={lookup.color(expense.paidBy)} size="xs" decorative />
-                {lookup.label(expense.paidBy)}
-              </span>
-            </Meta>
-            <Meta icon={CalendarDays} label="Date">
-              {formatDayHeading(expense.date)}
-            </Meta>
-            {stop ? (
-              <Meta icon={MapPin} label="Stop">
-                {stop.name}
-              </Meta>
-            ) : null}
-            {expense.notes ? (
-              <Meta icon={StickyNote} label="Notes">
-                <span className="whitespace-pre-wrap">{expense.notes}</span>
-              </Meta>
-            ) : null}
-          </dl>
+          <ExpenseMetaList expense={expense} stop={stop} lookup={lookup} />
 
           <section aria-labelledby="shares-heading">
             <h3 id="shares-heading" className="text-sm font-bold">
@@ -179,17 +159,5 @@ export function ExpenseDetailSheet({ tripId, detail, lookup, expense, open, onOp
         </div>
       </ResponsiveSheetContent>
     </ResponsiveSheet>
-  );
-}
-
-function Meta({ icon: Icon, label, children }: { icon: React.ElementType; label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-3">
-      <dt className="flex w-20 shrink-0 items-center gap-1.5 text-muted-foreground">
-        <Icon aria-hidden className="size-4" />
-        {label}
-      </dt>
-      <dd className="min-w-0 flex-1 font-medium">{children}</dd>
-    </div>
   );
 }

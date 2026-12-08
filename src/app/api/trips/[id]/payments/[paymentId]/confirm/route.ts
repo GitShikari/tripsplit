@@ -1,7 +1,7 @@
 import type { PaymentResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler, parseObjectId } from "@/server/http";
-import { confirmPayment } from "@/server/services/money";
+import { confirmPayment } from "@/server/services/payments";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

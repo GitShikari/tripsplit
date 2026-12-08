@@ -2,7 +2,7 @@ import type { JoinPreviewResponse, JoinResponse } from "@/lib/contracts";
 import { getOptionalUser, requireUser } from "@/server/auth";
 import { clientIp, handler } from "@/server/http";
 import { rateLimit } from "@/server/rate-limit";
-import { joinPreview, joinTrip } from "@/server/services/trips";
+import { joinPreview, joinTrip } from "@/server/services/join";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

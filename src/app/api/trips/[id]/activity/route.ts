@@ -1,7 +1,7 @@
 import type { ActivityListResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler } from "@/server/http";
-import { listActivity } from "@/server/services/money";
+import { listActivity } from "@/server/services/activity";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

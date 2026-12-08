@@ -12,6 +12,12 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text-summary", "html"],
+      include: ["src/lib/**", "src/server/**", "src/app/api/**"],
+      exclude: ["**/*.test.ts", "src/lib/client/**"],
+    },
     testTimeout: 60_000,
     hookTimeout: 120_000,
     pool: "forks",
