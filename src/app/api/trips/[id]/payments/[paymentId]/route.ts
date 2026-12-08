@@ -1,6 +1,6 @@
 import { requireTripMember } from "@/server/guards";
 import { handler, parseObjectId } from "@/server/http";
-import { deletePayment } from "@/server/services/payments";
+import { deletePayment } from "@/server/services/money";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

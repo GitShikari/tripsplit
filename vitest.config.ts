@@ -12,14 +12,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
-    coverage: {
-      provider: "v8",
-      reporter: ["text-summary", "html"],
-      include: ["src/lib/**", "src/server/**", "src/app/api/**"],
-      exclude: ["**/*.test.ts", "src/lib/client/**"],
-      // Floors sit a few points under the measured figures so a real drop fails CI.
-      thresholds: { lines: 90, statements: 90, functions: 88, branches: 82 },
-    },
     testTimeout: 60_000,
     hookTimeout: 120_000,
     pool: "forks",

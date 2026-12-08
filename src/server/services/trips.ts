@@ -1,15 +1,43 @@
 import "server-only";
+import { randomInt } from "node:crypto";
 import { ObjectId } from "mongodb";
-import type { CreateTripInput, TripDetailResponse, TripListItemDTO, UpdateTripInput } from "@/lib/contracts";
+import type {
+  CreateTripInput,
+  JoinPreviewResponse,
+  TripDetailResponse,
+  TripListItemDTO,
+  UpdateTripInput,
+} from "@/lib/contracts";
 import { logActivity, q } from "@/server/activity";
-import { collections } from "@/server/db";
-import { minDate, safeTimeZone, todayInTimeZone } from "@/server/dates";
+import { collections, isDuplicateKeyError } from "@/server/db";
+import { isValidDateStr, minDate, safeTimeZone, todayInTimeZone } from "@/server/dates";
+import { memberStatus, toMemberDTO, toTripDTO } from "@/server/dto";
 import { ApiError, validation } from "@/server/errors";
 import { assertAdmin, type MemberContext } from "@/server/guards";
-import { assertRealDates } from "@/server/services/assert-dates";
-import { insertTripWithUniqueCode } from "@/server/services/join";
-import { buildTripDetail, freshTripDetail } from "@/server/services/trip-detail";
-import type { StopDoc, TripDoc, UserDoc } from "@/server/types";
+import type { MembershipDoc, StopDoc, TripDoc, UserDoc } from "@/server/types";
+
+/** No 0/O, 1/I/L — codes are read aloud and typed from screenshots. */
+export const JOIN_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const JOIN_CODE_LENGTH = 6;
+
+export function generateJoinCode(): string {
+  let code = "";
+  for (let i = 0; i < JOIN_CODE_LENGTH; i++) code += JOIN_CODE_ALPHABET[randomInt(JOIN_CODE_ALPHABET.length)];
+  return code;
+}
+
+/** Join codes are case-insensitive; anything outside the alphabet can't match. */
+export function normalizeJoinCode(raw: string): string | null {
+  const code = raw.trim().toUpperCase();
+  return /^[A-Z0-9]{4,12}$/.test(code) ? code : null;
+}
+
+function isJoinCodeCollision(err: unknown): boolean {
+  if (!isDuplicateKeyError(err)) return false;
+  const kp = (err as { keyPattern?: Record<string, unknown> }).keyPattern;
+  const msg = err instanceof Error ? err.message : "";
+  return Boolean(kp && "joinCode" in kp) || msg.includes("joinCode");
+}
 
 export function newStop(fields: Partial<StopDoc> & { name: string }): StopDoc {
   return {
@@ -23,6 +51,51 @@ export function newStop(fields: Partial<StopDoc> & { name: string }): StopDoc {
     notes: fields.notes ?? "",
     modeToNext: fields.modeToNext ?? "car",
   };
+}
+
+function assertRealDates(dates: Record<string, string | undefined | null>): void {
+  for (const [field, value] of Object.entries(dates)) {
+    if (value && !isValidDateStr(value)) throw validation(`${field}: not a real calendar date`, { [field]: ["Not a real calendar date"] });
+  }
+}
+
+/** Inserts a trip, retrying with a new join code on the (rare) unique collision. */
+export async function insertTripWithUniqueCode(doc: Omit<TripDoc, "joinCode">): Promise<TripDoc> {
+  const { trips } = await collections();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const trip: TripDoc = { ...doc, joinCode: generateJoinCode() };
+    try {
+      await trips.insertOne(trip);
+      return trip;
+    } catch (err) {
+      if (!isJoinCodeCollision(err)) throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique join code");
+}
+
+export async function buildTripDetail(trip: TripDoc, userId: ObjectId): Promise<TripDetailResponse> {
+  const { memberships, users } = await collections();
+  const mems = await memberships.find({ tripId: trip._id }).sort({ joinedAt: 1, _id: 1 }).toArray();
+  const userDocs = await users
+    .find({ _id: { $in: mems.map((m) => m.userId) } }, { projection: { passwordHash: 0 } })
+    .toArray();
+  const byId = new Map(userDocs.map((u) => [u._id.toHexString(), u as UserDoc]));
+  const mine = mems.find((m) => m.userId.equals(userId));
+  if (!mine) throw new ApiError("NOT_FOUND", "Trip not found");
+  return {
+    trip: toTripDTO(trip),
+    members: mems.map((m) => toMemberDTO(m, byId.get(m.userId.toHexString()))),
+    me: { userId: userId.toHexString(), role: mine.role, status: memberStatus(mine) },
+  };
+}
+
+/** Re-reads the trip (after a mutation) and builds the detail response. */
+export async function freshTripDetail(tripId: ObjectId, userId: ObjectId): Promise<TripDetailResponse> {
+  const { trips } = await collections();
+  const trip = await trips.findOne({ _id: tripId });
+  if (!trip) throw new ApiError("NOT_FOUND", "Trip not found");
+  return buildTripDetail(trip, userId);
 }
 
 export async function createTrip(user: UserDoc, input: CreateTripInput): Promise<TripDetailResponse> {
@@ -256,4 +329,225 @@ export async function setTripClosed(ctx: MemberContext, closed: boolean): Promis
     closed ? `${user.displayName} closed the trip` : `${user.displayName} reopened the trip`,
   );
   return buildTripDetail(updated, user._id);
+}
+
+export async function regenerateJoinCode(ctx: MemberContext): Promise<TripDetailResponse> {
+  assertAdmin(ctx, "change the join code");
+  const { trips } = await collections();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      const updated = await trips.findOneAndUpdate(
+        { _id: ctx.trip._id },
+        { $set: { joinCode: generateJoinCode(), updatedAt: new Date() }, $inc: { rev: 1 } },
+        { returnDocument: "after" },
+      );
+      if (!updated) throw new ApiError("NOT_FOUND", "Trip not found");
+      await logActivity(ctx.trip._id, ctx.user, "trip.join_code", `${ctx.user.displayName} generated a new invite code`);
+      return buildTripDetail(updated, ctx.user._id);
+    } catch (err) {
+      if (!isJoinCodeCollision(err)) throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique join code");
+}
+
+// ───────────────────────────── joining ─────────────────────────────
+
+async function tripByCode(rawCode: string): Promise<TripDoc> {
+  const code = normalizeJoinCode(rawCode);
+  if (!code) throw new ApiError("NOT_FOUND", "That invite code doesn't match any trip.");
+  const { trips } = await collections();
+  const trip = await trips.findOne({ joinCode: code });
+  if (!trip) throw new ApiError("NOT_FOUND", "That invite code doesn't match any trip.");
+  return trip;
+}
+
+export async function joinPreview(rawCode: string, user: UserDoc | null): Promise<JoinPreviewResponse> {
+  const trip = await tripByCode(rawCode);
+  const { memberships, users } = await collections();
+  const mems = await memberships.find({ tripId: trip._id }).sort({ joinedAt: 1 }).toArray();
+  const names = await users
+    .find({ _id: { $in: mems.slice(0, 20).map((m) => m.userId) } }, { projection: { displayName: 1 } })
+    .toArray();
+  const nameById = new Map(names.map((u) => [u._id.toHexString(), u.displayName]));
+  const preview: JoinPreviewResponse = {
+    tripId: trip._id.toHexString(),
+    name: trip.name,
+    origin: trip.stops[0]?.name ?? "",
+    destination: trip.stops[trip.stops.length - 1]?.name ?? "",
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    status: trip.status,
+    memberCount: mems.length,
+    memberNames: mems
+      .slice(0, 20)
+      .map((m) => nameById.get(m.userId.toHexString()))
+      .filter((n): n is string => typeof n === "string"),
+  };
+  if (user) preview.alreadyMember = mems.some((m) => m.userId.equals(user._id));
+  return preview;
+}
+
+/**
+ * Idempotent. A member who previously left is NOT re-activated by the link —
+ * re-activation is an admin decision (clearing effectiveTo).
+ */
+export async function joinTrip(rawCode: string, user: UserDoc): Promise<{ tripId: string }> {
+  const trip = await tripByCode(rawCode);
+  const { memberships } = await collections();
+  const existing = await memberships.findOne({ tripId: trip._id, userId: user._id });
+  if (existing) return { tripId: trip._id.toHexString() };
+  if (trip.status === "closed") {
+    throw new ApiError("TRIP_CLOSED", "This trip is closed and isn't accepting new members.");
+  }
+  const now = new Date();
+  try {
+    await memberships.insertOne({
+      _id: new ObjectId(),
+      tripId: trip._id,
+      userId: user._id,
+      role: "member",
+      joinedAt: now,
+      effectiveFrom: todayInTimeZone(trip.timezone, now),
+      effectiveTo: null,
+      createdAt: now,
+    });
+  } catch (err) {
+    // Double-click / two tabs: the unique (tripId, userId) index makes the second insert a no-op.
+    if (isDuplicateKeyError(err)) return { tripId: trip._id.toHexString() };
+    throw err;
+  }
+  const { trips } = await collections();
+  await trips.updateOne({ _id: trip._id }, { $inc: { rev: 1 }, $set: { updatedAt: now } });
+  await logActivity(trip._id, user, "member.joined", `${user.displayName} joined the trip`);
+  return { tripId: trip._id.toHexString() };
+}
+
+// ───────────────────────────── members ─────────────────────────────
+
+async function countActiveAdmins(tripId: ObjectId, excludeUserId?: ObjectId): Promise<number> {
+  const { memberships } = await collections();
+  return memberships.countDocuments({
+    tripId,
+    role: "admin",
+    effectiveTo: null,
+    ...(excludeUserId ? { userId: { $ne: excludeUserId } } : {}),
+  });
+}
+
+async function displayNameOf(userId: ObjectId): Promise<string> {
+  const { users } = await collections();
+  const u = await users.findOne({ _id: userId }, { projection: { displayName: 1 } });
+  return u?.displayName ?? "A member";
+}
+
+/**
+ * Applies a membership change with a compare-and-set on the old values, then
+ * verifies an active admin still exists; two admins demoting each other at the
+ * same instant would otherwise leave the trip with none, so the loser is rolled back.
+ */
+async function casMembership(
+  before: MembershipDoc,
+  after: Pick<MembershipDoc, "role" | "effectiveFrom" | "effectiveTo">,
+  requireAdminRemains: boolean,
+  lastAdminMessage: string,
+): Promise<void> {
+  const { memberships } = await collections();
+  const res = await memberships.updateOne(
+    { _id: before._id, role: before.role, effectiveFrom: before.effectiveFrom, effectiveTo: before.effectiveTo },
+    { $set: after },
+  );
+  if (res.matchedCount === 0) {
+    throw new ApiError("CONFLICT", "This member was just changed by someone else. Refresh and try again.");
+  }
+  if (requireAdminRemains && (await countActiveAdmins(before.tripId)) === 0) {
+    await memberships.updateOne(
+      { _id: before._id },
+      { $set: { role: before.role, effectiveFrom: before.effectiveFrom, effectiveTo: before.effectiveTo } },
+    );
+    throw validation(lastAdminMessage);
+  }
+}
+
+export async function leaveTrip(ctx: MemberContext): Promise<TripDetailResponse> {
+  const { trip, user, membership } = ctx;
+  if (!ctx.isActive) return buildTripDetail(trip, user._id);
+  const today = todayInTimeZone(trip.timezone);
+  const effectiveTo = today < membership.effectiveFrom ? membership.effectiveFrom : today;
+  const lastAdminMessage =
+    "You're the only admin. Make another member an admin before you leave, so someone can still manage the trip.";
+  let requireAdminRemains = false;
+  if (membership.role === "admin" && (await countActiveAdmins(trip._id, user._id)) === 0) {
+    const { memberships } = await collections();
+    const othersActive = await memberships.countDocuments({
+      tripId: trip._id,
+      userId: { $ne: user._id },
+      effectiveTo: null,
+    });
+    if (othersActive > 0) throw validation(lastAdminMessage);
+    // A left admin has no admin powers, so letting the only admin leave would orphan the trip.
+    throw validation("You're the only one on this trip. Delete it from Settings if you no longer need it.");
+  } else if (membership.role === "admin") {
+    requireAdminRemains = true;
+  }
+  await casMembership(
+    membership,
+    { role: membership.role, effectiveFrom: membership.effectiveFrom, effectiveTo },
+    requireAdminRemains,
+    lastAdminMessage,
+  );
+  const { trips } = await collections();
+  await trips.updateOne({ _id: trip._id }, { $inc: { rev: 1 }, $set: { updatedAt: new Date() } });
+  await logActivity(trip._id, user, "member.left", `${user.displayName} left the trip`);
+  return freshTripDetail(trip._id, user._id);
+}
+
+export async function updateMember(
+  ctx: MemberContext,
+  target: ObjectId,
+  input: { role?: "admin" | "member"; effectiveFrom?: string; effectiveTo?: string | null },
+): Promise<TripDetailResponse> {
+  assertAdmin(ctx, "change members");
+  assertRealDates({ effectiveFrom: input.effectiveFrom, effectiveTo: input.effectiveTo });
+  const { memberships, trips } = await collections();
+  const { trip, user } = ctx;
+  const before = await memberships.findOne({ tripId: trip._id, userId: target });
+  if (!before) throw new ApiError("NOT_FOUND", "Member not found");
+
+  const after = {
+    role: input.role ?? before.role,
+    effectiveFrom: input.effectiveFrom ?? before.effectiveFrom,
+    effectiveTo: input.effectiveTo === undefined ? before.effectiveTo : input.effectiveTo,
+  };
+  if (after.effectiveTo !== null && after.effectiveTo < after.effectiveFrom) {
+    throw validation("Leave date must be on or after join date", {
+      effectiveTo: ["Leave date must be on or after join date"],
+    });
+  }
+  if (
+    after.role === before.role &&
+    after.effectiveFrom === before.effectiveFrom &&
+    after.effectiveTo === before.effectiveTo
+  ) {
+    return buildTripDetail(trip, user._id);
+  }
+
+  const name = await displayNameOf(target);
+  const wasActiveAdmin = before.role === "admin" && before.effectiveTo === null;
+  const willBeActiveAdmin = after.role === "admin" && after.effectiveTo === null;
+  const losesAdmin = wasActiveAdmin && !willBeActiveAdmin;
+  const lastAdminMessage = `${name} is the only active admin. Make someone else an admin first.`;
+  if (losesAdmin && (await countActiveAdmins(trip._id, target)) === 0) throw validation(lastAdminMessage);
+
+  await casMembership(before, after, losesAdmin, lastAdminMessage);
+  await trips.updateOne({ _id: trip._id }, { $inc: { rev: 1 }, $set: { updatedAt: new Date() } });
+
+  const parts: string[] = [];
+  if (after.role !== before.role) parts.push(after.role === "admin" ? `made ${name} an admin` : `made ${name} a member`);
+  if (after.effectiveFrom !== before.effectiveFrom) parts.push(`set ${name}'s start date to ${after.effectiveFrom}`);
+  if (after.effectiveTo !== before.effectiveTo) {
+    parts.push(after.effectiveTo === null ? `re-activated ${name}` : `marked ${name} as left after ${after.effectiveTo}`);
+  }
+  await logActivity(trip._id, user, "member.updated", `${user.displayName} ${parts.join(", ")}`);
+  return freshTripDetail(trip._id, user._id);
 }

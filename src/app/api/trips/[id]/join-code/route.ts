@@ -1,7 +1,7 @@
 import type { TripDetailResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler } from "@/server/http";
-import { regenerateJoinCode } from "@/server/services/join";
+import { regenerateJoinCode } from "@/server/services/trips";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

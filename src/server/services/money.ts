@@ -1,11 +1,11 @@
 import "server-only";
 import { ObjectId } from "mongodb";
-import type { PaymentDTO, PaymentInput } from "@/lib/contracts";
-import { formatMinor } from "@/lib/domain";
+import type { ActivityDTO, PaymentDTO, PaymentInput, SummaryDTO } from "@/lib/contracts";
+import { buildSummary, formatMinor } from "@/lib/domain";
 import { logActivity } from "@/server/activity";
 import { collections } from "@/server/db";
 import { isValidDateStr } from "@/server/dates";
-import { toPaymentDTO } from "@/server/dto";
+import { toActivityDTO, toExpenseDTO, toPaymentDTO } from "@/server/dto";
 import { ApiError, validation } from "@/server/errors";
 import { bumpRev, type MemberContext } from "@/server/guards";
 import type { PaymentDoc } from "@/server/types";
@@ -146,4 +146,33 @@ export async function deletePayment(ctx: MemberContext, paymentId: ObjectId): Pr
       ? ["payment.cancelled", `${me} cancelled a pending ${amount} payment to ${nameOf(existing.toUserId)}`]
       : ["payment.deleted", `${me} deleted a settlement payment of ${amount}`];
   await logActivity(ctx.trip._id, ctx.user, type, message);
+}
+
+/** Summary over every expense and confirmed payment; balances include left members. All maths in the domain lib. */
+export async function tripSummary(ctx: MemberContext): Promise<{ summary: SummaryDTO; payments: PaymentDTO[] }> {
+  const { expenses, payments, memberships } = await collections();
+  const [expenseDocs, paymentDocs, mems] = await Promise.all([
+    expenses.find({ tripId: ctx.trip._id }).sort({ date: 1, createdAt: 1 }).toArray(),
+    payments.find({ tripId: ctx.trip._id }).sort({ date: -1, createdAt: -1 }).toArray(),
+    memberships.find({ tripId: ctx.trip._id }).sort({ joinedAt: 1 }).toArray(),
+  ]);
+  const paymentDTOs = paymentDocs.map(toPaymentDTO);
+  const summary = buildSummary({
+    currency: ctx.trip.baseCurrency,
+    memberIds: mems.map((m) => m.userId.toHexString()),
+    expenses: expenseDocs.map((e) => toExpenseDTO(e)),
+    // All payments are returned (the UI shows pending ones), but only confirmed ones move money.
+    payments: paymentDTOs.filter((p) => p.status === "confirmed"),
+  });
+  return { summary, payments: paymentDTOs };
+}
+
+export async function listActivity(ctx: MemberContext, limit: number): Promise<ActivityDTO[]> {
+  const { activity } = await collections();
+  const docs = await activity
+    .find({ tripId: ctx.trip._id })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .toArray();
+  return docs.map(toActivityDTO);
 }

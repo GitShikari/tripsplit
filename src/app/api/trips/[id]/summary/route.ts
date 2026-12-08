@@ -1,7 +1,7 @@
 import type { SummaryResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler } from "@/server/http";
-import { tripSummary } from "@/server/services/summary";
+import { tripSummary } from "@/server/services/money";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

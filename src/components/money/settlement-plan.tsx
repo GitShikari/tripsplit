@@ -15,7 +15,6 @@ import { Money } from "@/components/ui/money";
 import { plural } from "./format";
 import { PaymentsList } from "./payments-list";
 import { RecordPaymentSheet, type PaymentDraft } from "./record-payment-sheet";
-import { pendingTotalsByPair, sortTransfersForViewer } from "./settlement-plan-logic";
 import { UpiPaySheet, type UpiTarget } from "./upi-pay-sheet";
 import type { MemberLookup } from "./use-member-lookup";
 
@@ -52,16 +51,28 @@ export function SettlementPlan({
   const [draft, setDraft] = React.useState<PaymentDraft | null>(null);
   const [upi, setUpi] = React.useState<UpiTarget | null>(null);
 
-  const transfers = React.useMemo(
-    () => sortTransfersForViewer(summary.settlementPlan, me.userId),
-    [summary.settlementPlan, me.userId],
-  );
+  // Transfers that involve the current user first (paying, then receiving), then the rest in plan order.
+  const transfers = React.useMemo(() => {
+    const rank = (t: TransferDTO) => (t.fromUserId === me.userId ? 0 : t.toUserId === me.userId ? 1 : 2);
+    return summary.settlementPlan
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
+      .map((x) => x.t);
+  }, [summary.settlementPlan, me.userId]);
 
   const settled = transfers.length === 0;
   const hasActivity = summary.expenseCount > 0;
   const pendingPayments = React.useMemo(() => payments.filter((p) => p.status === "pending"), [payments]);
   const confirmedCount = payments.length - pendingPayments.length;
-  const pendingByPair = React.useMemo(() => pendingTotalsByPair(pendingPayments), [pendingPayments]);
+  // Pending totals per from→to pair, so a transfer can say it's already been marked as paid.
+  const pendingByPair = React.useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of pendingPayments) {
+      const k = `${p.fromUserId}-${p.toUserId}`;
+      m.set(k, (m.get(k) ?? 0) + p.amountMinor);
+    }
+    return m;
+  }, [pendingPayments]);
 
   return (
     <Card className={cn("print-avoid-break", className)}>

@@ -1,7 +1,7 @@
 import { updateMemberSchema, type TripDetailResponse } from "@/lib/contracts";
 import { requireTripMember } from "@/server/guards";
 import { handler, parseBody, parseObjectId } from "@/server/http";
-import { updateMember } from "@/server/services/members";
+import { updateMember } from "@/server/services/trips";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
