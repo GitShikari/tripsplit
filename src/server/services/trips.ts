@@ -201,7 +201,8 @@ export async function listTrips(user: UserDoc): Promise<TripListItemDTO[]> {
       .toArray(),
     payments
       .aggregate<{ _id: ObjectId; sent: number; received: number }>([
-        { $match: { tripId: { $in: tripIds }, $or: [{ fromUserId: uid }, { toUserId: uid }] } },
+        // Only confirmed payments count; legacy payments have no status and are confirmed.
+        { $match: { tripId: { $in: tripIds }, status: { $ne: "pending" }, $or: [{ fromUserId: uid }, { toUserId: uid }] } },
         {
           $group: {
             _id: "$tripId",

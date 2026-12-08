@@ -4,6 +4,7 @@ import useSWR, { mutate as globalMutate, type SWRConfiguration } from "swr";
 import type {
   ActivityListResponse,
   ExpenseListResponse,
+  NotificationsResponse,
   PaymentListResponse,
   SummaryResponse,
   TripDetailResponse,
@@ -20,6 +21,7 @@ import { ApiClientError, apiFetch } from "./http";
 export const keys = {
   me: "/api/auth/me",
   trips: "/api/trips",
+  notifications: "/api/notifications",
   trip: (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}`,
   expenses: (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}/expenses`,
   summary: (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}/summary`,
@@ -47,13 +49,20 @@ export const swrConfig: SWRConfiguration = {
 
 /**
  * Revalidates every SWR key belonging to a trip (detail, expenses, summary,
- * payments, activity) plus the trip list, whose totals depend on it.
+ * payments, activity) plus the trip list, whose totals depend on it, and the
+ * notifications, which list that trip's pending payments.
  */
 export function revalidateTrip(tripId: string): Promise<unknown> {
   const prefix = keys.trip(tripId);
   return globalMutate(
-    (key) => typeof key === "string" && (key === keys.trips || key === prefix || key.startsWith(`${prefix}/`)),
+    (key) =>
+      typeof key === "string" &&
+      (key === keys.trips || key === keys.notifications || key === prefix || key.startsWith(`${prefix}/`)),
   );
+}
+
+export function revalidateNotifications(): Promise<unknown> {
+  return globalMutate(keys.notifications);
 }
 
 /** Drops all cached data, e.g. after logout or persona switch. */
@@ -101,4 +110,13 @@ export function usePayments(tripId: string | null | undefined) {
 
 export function useActivity(tripId: string | null | undefined, limit = 50) {
   return useSWR<ActivityListResponse, ApiClientError>(tripId ? keys.activity(tripId, limit) : null);
+}
+
+/** Payments awaiting my confirmation across all my trips. Polls every 15 s while the tab is visible. */
+export function useNotifications(enabled = true) {
+  return useSWR<NotificationsResponse, ApiClientError>(enabled ? keys.notifications : null, {
+    refreshInterval: 15_000,
+    refreshWhenHidden: false,
+    revalidateOnFocus: true,
+  });
 }

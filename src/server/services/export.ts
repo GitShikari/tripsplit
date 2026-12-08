@@ -35,7 +35,8 @@ export async function buildTripCsv(ctx: MemberContext): Promise<{ filename: stri
   const { expenses, payments, memberships, users } = await collections();
   const [expenseDocs, paymentDocs, mems] = await Promise.all([
     expenses.find({ tripId: trip._id }).sort({ date: 1, createdAt: 1 }).toArray(),
-    payments.find({ tripId: trip._id }).toArray(),
+    // Pending payments haven't been confirmed by the receiver, so they don't move balances yet.
+    payments.find({ tripId: trip._id, status: { $ne: "pending" } }).toArray(),
     memberships.find({ tripId: trip._id }).sort({ joinedAt: 1, _id: 1 }).toArray(),
   ]);
   const userDocs = await users

@@ -16,6 +16,7 @@ import type {
   JoinPreviewResponse,
   JoinResponse,
   loginSchema,
+  NotificationsResponse,
   PaymentListResponse,
   PaymentResponse,
   paymentInputSchema,
@@ -120,11 +121,17 @@ export const api = {
     apiFetch<PaymentResponse>(`${trip(tripId)}/payments`, { method: "POST", body }),
   deletePayment: (tripId: string, paymentId: string) =>
     apiFetch<OkResponse>(`${trip(tripId)}/payments/${seg(paymentId)}`, { method: "DELETE" }),
+  /** Receiver (or admin) confirms a pending payment. Declining is `deletePayment`. */
+  confirmPayment: (tripId: string, paymentId: string) =>
+    apiFetch<PaymentResponse>(`${trip(tripId)}/payments/${seg(paymentId)}/confirm`, { method: "POST" }),
   listActivity: (tripId: string, limit = 50) =>
     apiFetch<ActivityListResponse>(`${trip(tripId)}/activity?limit=${limit}`),
 
   /** URL for `<a href download>` — the CSV is a file download, not JSON. */
   exportUrl: (tripId: string) => `${trip(tripId)}/export`,
+
+  // ── notifications ──
+  notifications: () => apiFetch<NotificationsResponse>("/api/notifications"),
 
   // ── geo + AI ──
   geoSearch: (q: string, signal?: AbortSignal) =>

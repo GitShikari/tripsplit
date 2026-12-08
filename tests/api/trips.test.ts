@@ -64,9 +64,12 @@ describe("trips", () => {
       title: "Hotel", amountMinor: 10_000, category: "stay", date: isoDay(-1), paidBy: aman.userId,
       splitType: "equal", participants: [{ userId: aman.userId }, { userId: riya.userId }],
     });
-    await riya.post(`/api/trips/${d.trip.id}/payments`, {
+    const pay = await riya.post<{ payment: { id: string } }>(`/api/trips/${d.trip.id}/payments`, {
       fromUserId: riya.userId, toUserId: aman.userId, amountMinor: 2_000, date: isoDay(0),
     });
+    // Pending until Aman confirms: it doesn't count yet.
+    expect((await aman.get<TripListResponse>("/api/trips")).data.trips[0]?.myNetMinor).toBe(5_000);
+    await aman.post(`/api/trips/${d.trip.id}/payments/${pay.data.payment.id}/confirm`);
     await createTrip(riya, { name: "Riya's own" });
 
     const list = await aman.get<TripListResponse>("/api/trips");

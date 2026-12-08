@@ -133,6 +133,7 @@ function ExpensesView({ tripId }: { tripId: string }) {
               onClick={openCreate}
               disabled={!permission.ok}
               className="hidden md:inline-flex"
+              data-tour="add-expense"
               aria-describedby={!permission.ok ? "add-disabled-reason" : undefined}
             >
               <Plus aria-hidden />
@@ -212,7 +213,7 @@ function ExpensesView({ tripId }: { tripId: string }) {
                 />
               </Card>
             ) : (
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-5" data-tour="expense-list">
                 {groups.map((g) => (
                   <section key={g.date} aria-labelledby={`day-${g.date}`}>
                     <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
@@ -245,6 +246,7 @@ function ExpensesView({ tripId }: { tripId: string }) {
         <Button
           onClick={openCreate}
           size="lg"
+          data-tour="add-expense"
           className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 h-14 rounded-full px-5 shadow-float md:hidden"
         >
           <Plus aria-hidden className="!size-5" />

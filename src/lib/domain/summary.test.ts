@@ -64,6 +64,9 @@ function payment(fromUserId: string, toUserId: string, amountMinor: number, date
     date,
     createdBy: fromUserId,
     createdAt: "2025-01-15T00:00:00.000Z",
+    status: "confirmed",
+    confirmedAt: "2025-01-15T00:00:00.000Z",
+    confirmedBy: toUserId,
   };
 }
 const netsOf = (s: ReturnType<typeof buildSummary>) => Object.fromEntries(s.balances.map((b) => [b.userId, b.netMinor]));

@@ -1,6 +1,6 @@
 import "server-only";
 import type { ObjectId } from "mongodb";
-import type { Category, Currency, DateStr, LocalDateTime, PaymentMethod, Role, SplitType, TravelMode } from "@/lib/contracts";
+import type { Category, Currency, DateStr, LocalDateTime, PaymentMethod, PaymentStatus, Role, SplitType, TravelMode } from "@/lib/contracts";
 
 /** MongoDB document shapes. User/trip references are ObjectIds; stop ids are opaque strings. */
 
@@ -98,6 +98,10 @@ export interface PaymentDoc {
   date: DateStr;
   createdBy: ObjectId;
   createdAt: Date;
+  /** Absent on payments stored before confirmation existed — those count as confirmed. */
+  status?: PaymentStatus;
+  confirmedAt?: Date | null;
+  confirmedBy?: ObjectId | null;
 }
 
 export interface ActivityDoc {

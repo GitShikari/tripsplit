@@ -40,6 +40,8 @@ const ROUTES: [string, () => Promise<RouteModule>][] = [
   ["/api/trips/:id/summary", () => import("@/app/api/trips/[id]/summary/route")],
   ["/api/trips/:id/payments", () => import("@/app/api/trips/[id]/payments/route")],
   ["/api/trips/:id/payments/:paymentId", () => import("@/app/api/trips/[id]/payments/[paymentId]/route")],
+  ["/api/trips/:id/payments/:paymentId/confirm", () => import("@/app/api/trips/[id]/payments/[paymentId]/confirm/route")],
+  ["/api/notifications", () => import("@/app/api/notifications/route")],
   ["/api/trips/:id/activity", () => import("@/app/api/trips/[id]/activity/route")],
   ["/api/geo/search", () => import("@/app/api/geo/search/route")],
   ["/api/trips/:id/stops/:stopId/suggestions", () => import("@/app/api/trips/[id]/stops/[stopId]/suggestions/route")],

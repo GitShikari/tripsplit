@@ -91,6 +91,8 @@ async function createIndexes(db: Db): Promise<void> {
     db.collection("memberships").createIndex({ userId: 1, tripId: 1 }, { name: "user_trip" }),
     db.collection("expenses").createIndex({ tripId: 1, date: -1, createdAt: -1 }, { name: "trip_date" }),
     db.collection("payments").createIndex({ tripId: 1, createdAt: -1 }, { name: "trip_created" }),
+    db.collection("payments").createIndex({ toUserId: 1, status: 1 }, { name: "to_status" }),
+    db.collection("payments").createIndex({ fromUserId: 1, confirmedAt: -1 }, { name: "from_confirmed" }),
     db.collection("activity").createIndex({ tripId: 1, createdAt: -1 }, { name: "trip_created" }),
     db.collection("caches").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "ttl" }),
     db.collection("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "ttl" }),

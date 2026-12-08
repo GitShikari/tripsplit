@@ -239,7 +239,7 @@ function RoutePlannerView({
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-8">
-        <section aria-label="Timeline" className={cn(view === "timeline" ? "block" : "hidden", "lg:block")}>
+        <section aria-label="Timeline" data-tour="route-timeline" className={cn(view === "timeline" ? "block" : "hidden", "lg:block")}>
           <RouteTimeline
             stops={stops}
             canEdit={canEdit}
@@ -256,6 +256,7 @@ function RoutePlannerView({
 
         <section
           aria-label="Map"
+          data-tour="route-map"
           ref={mapRef}
           className={cn(
             view === "map" ? "flex" : "hidden",

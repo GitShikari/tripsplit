@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 
 const CurrentUserContext = React.createContext<UserDTO | null>(null);
@@ -87,6 +88,7 @@ function TopBar({ user, loading }: { user: UserDTO | null; loading: boolean }) {
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
+          {user ? <NotificationBell /> : null}
           {loading ? (
             <div className="flex items-center gap-2 pl-1">
               <Skeleton className="size-9 rounded-full" />

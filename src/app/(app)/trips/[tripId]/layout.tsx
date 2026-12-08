@@ -15,12 +15,26 @@ import { TripHeader, TripHeaderSkeleton } from "@/components/trips/trip-header";
 import { TripTabsDesktop, TripTabsMobile } from "@/components/trips/trip-nav";
 import { ClosedNotice, LeftNotice } from "@/components/trips/trip-notices";
 import { TripProvider } from "@/components/trips/trip-context";
+import { TourProvider } from "@/components/tour/tour-provider";
 
 /**
  * Trip shell: loads the trip once, keeps it live, renders the header, notices and navigation,
  * and only renders the page below once the trip is known (so pages can call useTripContext()).
  */
 export default function TripLayout({ children }: { children: React.ReactNode }) {
+  const params = useParams<{ tripId: string }>();
+  const tripId = decodeURIComponent(params.tripId);
+  const { data } = useTrip(tripId);
+  const isDemo = Boolean(data && data.trip.id === tripId && data.trip.isDemo);
+  // Outside the trip shell's loading branches so a running tour isn't torn down by a refetch.
+  return (
+    <TourProvider tripId={tripId} autoStart={isDemo}>
+      <TripShell>{children}</TripShell>
+    </TourProvider>
+  );
+}
+
+function TripShell({ children }: { children: React.ReactNode }) {
   const params = useParams<{ tripId: string }>();
   const tripId = decodeURIComponent(params.tripId);
   const { data, error, mutate } = useTrip(tripId);

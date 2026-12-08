@@ -27,7 +27,7 @@ Built for the **GDG IIT Patna × Hack2Skill** TripSplit challenge.
 2. **Interactive route map** — Leaflet + OpenStreetMap with numbered stops and legs coloured by travel mode, place search when adding stops, and estimated distance and travel time for each leg.
 3. **AI stop ideas (Gemini)** — places to visit, local food and practical tips for any stop. Suggestions only: cached, rate-limited, and the app works fully without a key.
 4. **Provably minimal settlement** — exact minimum number of payments for groups of up to 12 people with open balances (not just a greedy approximation).
-5. **Record payments** — mark a suggested payment as paid (full or partial); balances and the plan update.
+5. **Record and confirm payments** — mark a suggested payment as paid (full or partial); the person who got paid confirms it (or taps "Didn't receive") before balances and the plan update. A notification bell in the top bar shows payments awaiting your confirmation across all your trips, with Confirm right there.
 6. **UPI pay links and QR codes** — one tap to pay the person you owe, or scan from another phone (INR trips, when the receiver has added a UPI ID).
 7. **Percent and shares splits** in addition to equal and exact, with a live per-person preview.
 8. **Admin override, made explicit** — an admin can include someone in an expense outside their trip dates; the expense is badged so the group can see it.
@@ -35,6 +35,7 @@ Built for the **GDG IIT Patna × Hack2Skill** TripSplit challenge.
 10. **Activity log** — who added, changed or removed what.
 11. **One-click demo sandbox** with persona switching.
 12. **Dark mode.**
+13. **Guided tour of the demo workspace** — a spotlight walkthrough of every tab that starts on your first visit to the demo trip; restart it any time with "Take the tour" in the demo banner.
 
 ## Screenshots
 

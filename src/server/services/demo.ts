@@ -2,13 +2,14 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { Category, ParticipantInput, SplitType } from "@/lib/contracts";
-import { computeSplits, formatMinor } from "@/lib/domain";
+import { buildSummary, computeSplits, formatMinor } from "@/lib/domain";
 import { hashPassword } from "@/server/auth";
 import { collections } from "@/server/db";
 import { addDays, todayInTimeZone } from "@/server/dates";
+import { toExpenseDTO } from "@/server/dto";
 import { ApiError } from "@/server/errors";
 import { insertTripWithUniqueCode, newStop } from "@/server/services/trips";
-import type { ActivityDoc, ExpenseDoc, MembershipDoc, StopDoc, TripDoc, UserDoc } from "@/server/types";
+import type { ActivityDoc, ExpenseDoc, MembershipDoc, PaymentDoc, StopDoc, TripDoc, UserDoc } from "@/server/types";
 
 export const PERSONA_KEYS = ["aman", "riya", "karan", "neha"] as const;
 export type PersonaKey = (typeof PERSONA_KEYS)[number];
@@ -122,7 +123,7 @@ export async function createSampleTrip(users: PersonaUsers, opts: { isDemo: bool
     updatedAt: now,
   });
 
-  const { memberships, expenses, activity } = await collections();
+  const { memberships, expenses, activity, payments } = await collections();
   const member = (u: UserDoc, role: "admin" | "member", joinedAt: Date, effectiveFrom: string): MembershipDoc => ({
     _id: new ObjectId(),
     tripId: trip._id,
@@ -215,6 +216,44 @@ export async function createSampleTrip(users: PersonaUsers, opts: { isDemo: bool
     createdAt: at,
   });
   const expAt = (i: number) => expenseDocs[i]?.createdAt ?? now;
+
+  // One payment to Aman awaiting his confirmation, so the visitor (who starts as Aman) sees the
+  // notification bell light up. Its amount is whatever the plan says that person owes him; being
+  // pending, it doesn't change any balance.
+  const plan = buildSummary({
+    currency: "INR",
+    memberIds: [aman, riya, karan, neha].map((u) => u._id.toHexString()),
+    expenses: expenseDocs.map((e) => toExpenseDTO(e)),
+    payments: [],
+  }).settlementPlan;
+  const debtor = [karan, riya, neha].find((u) =>
+    plan.some((t) => t.fromUserId === u._id.toHexString() && t.toUserId === aman._id.toHexString()),
+  );
+  const owed = plan.find((t) => t.fromUserId === debtor?._id.toHexString() && t.toUserId === aman._id.toHexString());
+  const pendingLogs: ActivityDoc[] = [];
+  if (debtor && owed) {
+    const at = new Date(now.getTime() - 2 * 3_600_000);
+    const pending: PaymentDoc = {
+      _id: new ObjectId(),
+      tripId: trip._id,
+      fromUserId: debtor._id,
+      toUserId: aman._id,
+      amountMinor: owed.amountMinor,
+      method: "upi",
+      note: "",
+      date: today,
+      createdBy: debtor._id,
+      createdAt: at,
+      status: "pending",
+      confirmedAt: null,
+      confirmedBy: null,
+    };
+    await payments.insertOne(pending);
+    pendingLogs.push(
+      log(debtor, "payment.created", `${debtor.displayName} marked ${inr(owed.amountMinor)} as paid to ${aman.displayName} (awaiting confirmation)`, at),
+    );
+  }
+
   await activity.insertMany([
     log(aman, "trip.created", `${aman.displayName} created the trip "Rajasthan Road Trip"`, createdAt),
     log(aman, "stop.added", `${aman.displayName} added a stop: Ajmer`, new Date(createdAt.getTime() + 600_000)),
@@ -228,6 +267,7 @@ export async function createSampleTrip(users: PersonaUsers, opts: { isDemo: bool
     log(karan, "expense.created", `${karan.displayName} added "Scooter rental" (${inr(120_000)})`, expAt(8)),
     log(neha, "expense.created", `${neha.displayName} added "Pushkar guesthouse" (${inr(480_000)})`, expAt(9)),
     log(karan, "expense.created", `${karan.displayName} added "Lake Pichola boat ride" (${inr(160_000)})`, expAt(13)),
+    ...pendingLogs,
   ]);
 
   return trip;

@@ -4,6 +4,7 @@ import type {
   ActivityListResponse,
   AuthResponse,
   ExpenseListResponse,
+  NotificationsResponse,
   SummaryResponse,
   TripDetailResponse,
   TripListResponse,
@@ -56,9 +57,21 @@ describe("demo sandbox", () => {
       if (e.date < isoDay(-2)) expect(e.splits.some((s) => s.userId === byName.Neha?.userId)).toBe(false);
     }
 
-    const summary = (await c.get<SummaryResponse>(`/api/trips/${tripId}/summary`)).data.summary;
+    const { summary, payments } = (await c.get<SummaryResponse>(`/api/trips/${tripId}/summary`)).data;
     expect(summary.balances.reduce((a, b) => a + b.netMinor, 0)).toBe(0);
     expect(summary.settlementPlan.length).toBeGreaterThan(0);
+    // One payment to Aman awaits his confirmation: it lights the bell but doesn't move balances.
+    expect(payments).toHaveLength(1);
+    const pending = payments[0];
+    expect(pending).toMatchObject({ status: "pending", toUserId: byName.Aman?.userId });
+    expect(summary.balances.every((b) => b.settledSentMinor === 0 && b.settledReceivedMinor === 0)).toBe(true);
+    expect(summary.settlementPlan).toContainEqual({
+      fromUserId: pending?.fromUserId,
+      toUserId: byName.Aman?.userId,
+      amountMinor: pending?.amountMinor,
+    });
+    const notifications = (await c.get<NotificationsResponse>("/api/notifications")).data;
+    expect(notifications.pendingCount).toBe(1);
 
     const activity = (await c.get<ActivityListResponse>(`/api/trips/${tripId}/activity`)).data.activity;
     expect(activity.length).toBeGreaterThanOrEqual(5);

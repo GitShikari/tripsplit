@@ -69,7 +69,7 @@ export function MembersView() {
         }
       />
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden" data-tour="members-list">
         <ul className="divide-y">
           {sorted.map((m) => (
             <MemberRow key={m.userId} member={m} isMe={m.userId === me.userId} canManage={isAdmin} onAction={setTarget} />

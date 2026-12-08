@@ -64,7 +64,9 @@ describe("summary and settlement", () => {
       fromUserId: karan.userId, toUserId: aman.userId, amountMinor: 290_000, method: "upi", date: isoDay(0),
     });
     expect(pay.status).toBe(201);
-    expect(pay.data.payment).toMatchObject({ method: "upi", amountMinor: 290_000, createdBy: karan.userId });
+    expect(pay.data.payment).toMatchObject({ method: "upi", amountMinor: 290_000, createdBy: karan.userId, status: "pending" });
+    // Confirming is allowed on a closed trip, like recording.
+    expect((await aman.post(`${base}/payments/${pay.data.payment.id}/confirm`)).status).toBe(200);
 
     const after = (await aman.get<SummaryResponse>(`${base}/summary`)).data;
     expect(after.payments).toHaveLength(1);

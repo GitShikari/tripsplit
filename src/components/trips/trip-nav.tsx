@@ -37,6 +37,7 @@ export function TripTabsDesktop({ tripId }: { tripId: string }) {
   return (
     <nav
       aria-label="Trip sections"
+      data-tour="trip-nav"
       className="sticky top-16 z-30 hidden border-b bg-card/90 backdrop-blur-lg md:block supports-[backdrop-filter]:bg-card/80"
     >
       <ul className="mx-auto flex max-w-7xl gap-1 px-6 lg:px-8">
@@ -72,6 +73,7 @@ export function TripTabsMobile({ tripId }: { tripId: string }) {
   return (
     <nav
       aria-label="Trip sections"
+      data-tour="trip-nav"
       className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 shadow-elevated backdrop-blur-lg md:hidden supports-[backdrop-filter]:bg-card/90"
     >
       <ul className="mx-auto grid max-w-md grid-cols-5 px-1">

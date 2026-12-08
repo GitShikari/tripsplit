@@ -101,7 +101,7 @@ export default function BalancesPage({ params }: { params: { tripId: string } })
               onSettleUp={() => planRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
             />
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start sm:gap-8">
-              <div className="flex flex-col gap-6 sm:gap-8">
+              <div className="flex flex-col gap-6 sm:gap-8" data-tour="balances">
                 <BalanceRanking balances={balances} currency={currency} lookup={lookup} />
                 <PaidVsShare
                   balances={balances}
@@ -110,7 +110,7 @@ export default function BalancesPage({ params }: { params: { tripId: string } })
                   expenses={expensesQ.data?.expenses}
                 />
               </div>
-              <div className="flex scroll-mt-32 flex-col gap-6 sm:gap-8" ref={planRef}>
+              <div className="flex scroll-mt-32 flex-col gap-6 sm:gap-8" ref={planRef} data-tour="settle-up">
                 <SettlementPlan
                   tripId={tripId}
                   detail={detail}

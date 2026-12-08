@@ -399,12 +399,45 @@ export interface PaymentDTO {
   date: DateStr;
   createdBy: string;
   createdAt: string;
+  /**
+   * "pending" until the receiver (or an admin) confirms it. Only confirmed payments
+   * count towards balances and the settlement plan. Recorded by the receiver → confirmed at once.
+   */
+  status: PaymentStatus;
+  confirmedAt: string | null;
+  confirmedBy: string | null;
 }
+export const PAYMENT_STATUSES = ["pending", "confirmed"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export interface PaymentListResponse {
   payments: PaymentDTO[];
 }
 export interface PaymentResponse {
   payment: PaymentDTO;
+}
+
+// ───────────────────────────── notifications ─────────────────────────────
+
+export interface NotificationDTO {
+  /** Stable per item: `${kind}:${payment.id}`. */
+  id: string;
+  /** payment_pending: someone says they paid you and awaits your confirmation. payment_confirmed: your payment was confirmed. */
+  kind: "payment_pending" | "payment_confirmed";
+  tripId: string;
+  tripName: string;
+  currency: Currency;
+  payment: PaymentDTO;
+  fromName: string;
+  toName: string;
+  /** When the event happened: payment recorded (pending) or confirmed. */
+  createdAt: string;
+}
+export interface NotificationsResponse {
+  /** Payments awaiting the caller's confirmation, newest first. */
+  pending: NotificationDTO[];
+  /** The caller's own payments confirmed by the receiver in the last 7 days (informational). */
+  recent: NotificationDTO[];
+  pendingCount: number;
 }
 
 // ───────────────────────────── summary / analysis ─────────────────────────────

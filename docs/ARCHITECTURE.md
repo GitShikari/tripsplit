@@ -59,6 +59,10 @@ public/images/              generated illustrations
 4. **Balances**: `net = paid − share + settledSent − settledReceived`; nets sum to zero.
 5. **Settlement plan**: `domain.simplifyDebts(nets)` returns the minimum number of transfers. Exact minimum (zero-sum subset partition, bitmask DP) for up to 12 non-zero balances, greedy largest-creditor/largest-debtor (≤ n−1 transfers) beyond that. Circular debts vanish because we only work from nets. Deterministic tie-breaking.
 
+### Payment confirmation
+
+A recorded payment is `pending` until the person who got paid confirms it; if they record it themself ("I received this") it is `confirmed` at once. An admin may confirm on behalf of a member who never opens the app. Declining ("I didn't receive this") deletes the payment. **Only confirmed payments count**: the server filters out pending ones before calling `buildSummary`, in the trips-list `myNetMinor` aggregation and in the CSV export — the domain maths is unchanged. Summary and payments responses still return every payment with its `status`, so the UI can show "Awaiting Aman's confirmation". Payments stored before this existed have no `status` and count as confirmed. `GET /api/notifications` (indexed on `payments { toUserId, status }`) feeds the top-bar bell: payments awaiting my confirmation across my trips, plus my own payments confirmed in the last 7 days; the client polls it every 15 s while visible.
+
 ## Late-joiner / early-leaver rule
 
 Each membership has an inclusive active window `[effectiveFrom, effectiveTo]` of calendar days.
@@ -82,6 +86,8 @@ Each membership has an inclusive active window `[effectiveFrom, effectiveTo]` of
 | Include ineligible member in expense | admin |
 | Trip settings, member role/window, regenerate join code, close/reopen, delete trip | admin |
 | Record settlement payment | any member (even when closed); delete: creator or admin |
+| Confirm a pending payment | its receiver or an admin (even when closed, even if left) |
+| Decline a pending payment | its receiver (deletes it) — plus its creator or an admin, as for any payment |
 
 Closed trips reject expense and route mutations with `TRIP_CLOSED`. Joining a closed trip is not allowed.
 
@@ -142,9 +148,12 @@ DELETE /api/trips/:id/expenses/:expenseId                     → { ok: true }
 GET    /api/trips/:id/summary                                 → SummaryResponse
 GET    /api/trips/:id/payments                                → PaymentListResponse
 POST   /api/trips/:id/payments             PaymentInput       → PaymentResponse
-DELETE /api/trips/:id/payments/:paymentId                     → { ok: true }
+DELETE /api/trips/:id/payments/:paymentId                     → { ok: true } (creator, admin, or the receiver of a pending payment = decline)
+POST   /api/trips/:id/payments/:paymentId/confirm             → PaymentResponse (receiver or admin; idempotent)
 GET    /api/trips/:id/activity?limit=50                       → ActivityListResponse
 GET    /api/trips/:id/export                                  → text/csv attachment (expenses + balances + settlement)
+
+GET    /api/notifications                                     → NotificationsResponse { pending, recent, pendingCount }
 
 GET    /api/geo/search?q=                                     → GeoSearchResponse (Nominatim proxy, cached, fails soft to { results: [] })
 POST   /api/trips/:id/stops/:stopId/suggestions               → SuggestionsResponse (Gemini, cached, fails soft)

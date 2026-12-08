@@ -115,6 +115,9 @@ export function toPaymentDTO(p: PaymentDoc): PaymentDTO {
     date: p.date,
     createdBy: p.createdBy.toHexString(),
     createdAt: p.createdAt.toISOString(),
+    status: p.status ?? "confirmed",
+    confirmedAt: p.confirmedAt ? p.confirmedAt.toISOString() : null,
+    confirmedBy: p.confirmedBy ? p.confirmedBy.toHexString() : null,
   };
 }
 

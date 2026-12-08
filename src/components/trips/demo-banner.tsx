@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronDown, FlaskConical } from "lucide-react";
+import { Check, ChevronDown, Compass, FlaskConical } from "lucide-react";
 import { api } from "@/lib/client/api";
 import { toastError } from "@/lib/client/errors";
 import { Avatar } from "@/components/ui/avatar";
@@ -13,12 +13,14 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useTour } from "@/components/tour/tour-provider";
 import { useTripContext } from "./trip-context";
 
 /** Slim banner for sandbox trips with a "view as" persona switcher. */
 export function DemoBanner() {
   const { members, me, memberById } = useTripContext();
   const [pending, setPending] = React.useState(false);
+  const tour = useTour();
   const current = memberById(me.userId);
 
   const switchTo = async (userId: string) => {
@@ -44,25 +46,31 @@ export function DemoBanner() {
             <span className="font-semibold">{current?.displayName ?? "a member"}</span>
           </span>
         </p>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" loading={pending} className="ml-auto h-8 bg-card/80 sm:ml-0">
-              Switch person
-              {pending ? null : <ChevronDown aria-hidden />}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-64">
-            <DropdownMenuLabel>View the trip as</DropdownMenuLabel>
-            {members.map((m) => (
-              <DropdownMenuItem key={m.userId} onSelect={() => void switchTo(m.userId)}>
-                <Avatar name={m.displayName} color={m.avatarColor} size="xs" decorative />
-                <span className="min-w-0 flex-1 truncate">{m.displayName}</span>
-                {m.role === "admin" ? <span className="text-xs text-muted-foreground">Admin</span> : null}
-                {m.userId === me.userId ? <Check aria-hidden className="!text-primary" /> : null}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0">
+          <Button variant="ghost" size="sm" className="h-8 px-2.5" onClick={tour.start}>
+            <Compass aria-hidden />
+            Take the tour
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" loading={pending} className="h-8 bg-card/80" data-tour="persona">
+                Switch person
+                {pending ? null : <ChevronDown aria-hidden />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-64">
+              <DropdownMenuLabel>View the trip as</DropdownMenuLabel>
+              {members.map((m) => (
+                <DropdownMenuItem key={m.userId} onSelect={() => void switchTo(m.userId)}>
+                  <Avatar name={m.displayName} color={m.avatarColor} size="xs" decorative />
+                  <span className="min-w-0 flex-1 truncate">{m.displayName}</span>
+                  {m.role === "admin" ? <span className="text-xs text-muted-foreground">Admin</span> : null}
+                  {m.userId === me.userId ? <Check aria-hidden className="!text-primary" /> : null}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock } from "lucide-react";
 import { toast } from "sonner";
 import type { Currency, MemberDTO, PaymentMethod } from "@/lib/contracts";
 import { api } from "@/lib/client/api";
@@ -100,6 +100,8 @@ function RecordPaymentForm({
   const amountRef = React.useRef<HTMLInputElement>(null);
 
   const amountMinor = parseAmountToMinor(amount, currency);
+  // The receiver recording it confirms it at once; anyone else's record waits for the receiver.
+  const iAmReceiver = toUserId !== "" && lookup.isMe(toUserId);
   const partial = !editableParties && amountMinor !== null && amountMinor > 0 && amountMinor < draft.amountMinor;
   const over = !editableParties && amountMinor !== null && amountMinor > draft.amountMinor && draft.amountMinor > 0;
 
@@ -115,10 +117,17 @@ function RecordPaymentForm({
     if (Object.keys(next).length > 0 || amountMinor === null) return;
     setPending(true);
     try {
-      await api.createPayment(tripId, { fromUserId, toUserId, amountMinor, method, date, note: note.trim() });
-      toast.success("Payment recorded", {
-        description: `${lookup.label(fromUserId)} paid ${lookup.label(toUserId) === "You" ? "you" : lookup.label(toUserId)} ${formatMinor(amountMinor, currency)}.`,
-      });
+      const { payment } = await api.createPayment(tripId, { fromUserId, toUserId, amountMinor, method, date, note: note.trim() });
+      const amountText = formatMinor(amountMinor, currency);
+      if (payment.status === "confirmed") {
+        toast.success("Payment received", {
+          description: `${lookup.label(fromUserId)} paid you ${amountText}. Balances are updated.`,
+        });
+      } else {
+        toast.success(`Waiting for ${lookup.name(toUserId)} to confirm`, {
+          description: `${amountText} marked as paid. Balances update once ${lookup.name(toUserId)} confirms it.`,
+        });
+      }
       await revalidateTrip(tripId);
       onDone();
     } catch (err) {
@@ -133,7 +142,7 @@ function RecordPaymentForm({
   return (
     <ResponsiveSheetContent
       size="sm"
-      title="Record a payment"
+      title={iAmReceiver && !editableParties ? "Mark as received" : "Record a payment"}
       description="Log money that changed hands so balances update for everyone."
       initialFocusRef={amountRef}
       onSubmit={submit}
@@ -143,7 +152,7 @@ function RecordPaymentForm({
             Cancel
           </Button>
           <Button type="submit" loading={pending}>
-            Mark as paid
+            {iAmReceiver ? "Mark as received" : "Mark as paid"}
           </Button>
         </>
       }
@@ -208,7 +217,23 @@ function RecordPaymentForm({
           </Field>
         </div>
 
-        {errors._form ? (
+        {toUserId && fromUserId !== toUserId ? (
+          iAmReceiver ? (
+            <p className="flex items-start gap-2 rounded-md bg-success/10 px-3 py-2.5 text-sm text-success">
+              <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>You&apos;re the one who got paid, so this counts towards balances straight away.</span>
+            </p>
+          ) : (
+            <p className="flex items-start gap-2 rounded-md bg-info/10 px-3 py-2.5 text-sm text-info">
+              <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                {lookup.name(toUserId)} will be asked to confirm they received it. Balances update once they do.
+              </span>
+            </p>
+          )
+        ) : null}
+
+                {errors._form ? (
           <p role="alert" className="rounded-md bg-danger/10 px-3 py-2.5 text-sm font-medium text-danger">
             {errors._form}
           </p>

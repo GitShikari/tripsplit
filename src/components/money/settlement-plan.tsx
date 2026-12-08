@@ -3,8 +3,9 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, HandCoins, Info, QrCode, Sparkles } from "lucide-react";
+import { ArrowRight, Clock, HandCoins, Info, QrCode, Sparkles } from "lucide-react";
 import type { PaymentDTO, SummaryDTO, TransferDTO, TripDetailResponse } from "@/lib/contracts";
+import { formatMinor } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -31,8 +32,9 @@ interface SettlementPlanProps {
 }
 
 /**
- * The suggested settle-up from `summary.settlementPlan`, with "Mark as paid"
- * and "Pay via UPI" on every transfer. Shared by the balances and report pages.
+ * The suggested settle-up from `summary.settlementPlan`, with "Mark as paid" (or "Mark as received")
+ * and "Pay via UPI" on every transfer, plus payments still awaiting the receiver's confirmation.
+ * Shared by the balances and report pages.
  */
 export function SettlementPlan({
   tripId,
@@ -60,6 +62,17 @@ export function SettlementPlan({
 
   const settled = transfers.length === 0;
   const hasActivity = summary.expenseCount > 0;
+  const pendingPayments = React.useMemo(() => payments.filter((p) => p.status === "pending"), [payments]);
+  const confirmedCount = payments.length - pendingPayments.length;
+  // Pending totals per from→to pair, so a transfer can say it's already been marked as paid.
+  const pendingByPair = React.useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of pendingPayments) {
+      const k = `${p.fromUserId}-${p.toUserId}`;
+      m.set(k, (m.get(k) ?? 0) + p.amountMinor);
+    }
+    return m;
+  }, [pendingPayments]);
 
   return (
     <Card className={cn("print-avoid-break", className)}>
@@ -92,7 +105,7 @@ export function SettlementPlan({
               </div>
               <p className="text-lg font-bold tracking-tight">All settled up</p>
               <p className="max-w-xs text-sm text-muted-foreground">
-                Every balance is zero{payments.length > 0 ? ` after ${plural(payments.length, "recorded payment")}` : ""}.
+                Every balance is zero{confirmedCount > 0 ? ` after ${plural(confirmedCount, "recorded payment")}` : ""}.
               </p>
             </div>
           ) : null
@@ -104,8 +117,16 @@ export function SettlementPlan({
                 transfer={t}
                 lookup={lookup}
                 currency={currency}
+                pendingMinor={pendingByPair.get(`${t.fromUserId}-${t.toUserId}`) ?? 0}
                 upiEnabled={currency === "INR"}
-                onMarkPaid={() => setDraft({ fromUserId: t.fromUserId, toUserId: t.toUserId, amountMinor: t.amountMinor })}
+                onMarkPaid={() =>
+                  setDraft({
+                    fromUserId: t.fromUserId,
+                    toUserId: t.toUserId,
+                    // Suggest only what isn't already awaiting confirmation, so it isn't recorded twice.
+                    amountMinor: Math.max(t.amountMinor - (pendingByPair.get(`${t.fromUserId}-${t.toUserId}`) ?? 0), 0),
+                  })
+                }
                 onUpi={(upiId) =>
                   setUpi({
                     fromUserId: t.fromUserId,
@@ -119,6 +140,27 @@ export function SettlementPlan({
             ))}
           </ol>
         )}
+
+        {/* The report's full payments list already shows pending ones first. */}
+        {!showPayments && pendingPayments.length > 0 ? (
+          <div className="mt-6">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <Clock aria-hidden className="size-4 text-warning" />
+              Awaiting confirmation
+            </h4>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              These count towards balances once the person who got paid confirms them.
+            </p>
+            <PaymentsList
+              tripId={tripId}
+              currency={currency}
+              payments={pendingPayments}
+              detail={detail}
+              lookup={lookup}
+              compact
+            />
+          </div>
+        ) : null}
 
         {showPayments && payments.length > 0 ? (
           <div className="mt-6">
@@ -157,6 +199,7 @@ function TransferRow({
   transfer,
   lookup,
   currency,
+  pendingMinor,
   upiEnabled,
   onMarkPaid,
   onUpi,
@@ -164,6 +207,8 @@ function TransferRow({
   transfer: TransferDTO;
   lookup: MemberLookup;
   currency: SummaryDTO["currency"];
+  /** Already marked as paid for this pair, awaiting the receiver's confirmation. */
+  pendingMinor: number;
   upiEnabled: boolean;
   onMarkPaid: () => void;
   onUpi: (upiId: string) => void;
@@ -198,10 +243,24 @@ function TransferRow({
         <Money minor={transfer.amountMinor} currency={currency} className="text-base font-bold sm:text-lg" />
       </div>
 
+      {pendingMinor > 0 ? (
+        <p className="flex items-start gap-1.5 rounded-md bg-warning/10 px-2.5 py-2 text-xs font-medium leading-relaxed text-warning">
+          <Clock aria-hidden className="mt-px size-3.5 shrink-0" />
+          <span>
+            <span className="tabular-nums">{formatMinor(pendingMinor, currency)}</span> marked as paid — awaiting{" "}
+            {payeeIsMe ? "your" : `${lookup.name(to)}'s`} confirmation
+          </span>
+        </p>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2" data-print-hide>
-        <Button variant={payerIsMe || payeeIsMe ? "primary" : "outline"} size="sm" onClick={onMarkPaid}>
+        <Button
+          variant={(payerIsMe || payeeIsMe) && pendingMinor === 0 ? "primary" : "outline"}
+          size="sm"
+          onClick={onMarkPaid}
+        >
           <HandCoins aria-hidden />
-          Mark as paid
+          {payeeIsMe ? "Mark as received" : "Mark as paid"}
         </Button>
         {upiEnabled && upiId ? (
           <Button variant="outline" size="sm" onClick={() => onUpi(upiId)}>

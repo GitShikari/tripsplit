@@ -179,7 +179,7 @@ function StatsRow({
     net === undefined ? undefined : net > 0 ? "You get back" : net < 0 ? "You owe" : "You're all settled up";
 
   return (
-    <section aria-label="Trip at a glance" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <section aria-label="Trip at a glance" data-tour="overview-stats" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       <StatCard
         label="Total spend"
         icon={Wallet}
