@@ -7,6 +7,7 @@ import { Sparkles } from "lucide-react";
 import { api } from "@/lib/client/api";
 import { toastError } from "@/lib/client/errors";
 import { keys } from "@/lib/client/hooks";
+import { warmDemoRoutes } from "@/lib/client/warm";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
 /**
@@ -20,6 +21,12 @@ export function DemoButton({
 }: Omit<ButtonProps, "onClick" | "loading"> & { showIcon?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
+
+  React.useEffect(() => {
+    warmDemoRoutes();
+    // The trip screen's code is the other half of the wait after clicking.
+    router.prefetch("/trips");
+  }, [router]);
 
   const start = async () => {
     setPending(true);
@@ -35,7 +42,7 @@ export function DemoButton({
   };
 
   return (
-    <Button onClick={start} loading={pending} {...props}>
+    <Button onClick={start} onPointerEnter={warmDemoRoutes} onFocus={warmDemoRoutes} loading={pending} {...props}>
       {showIcon && !pending ? <Sparkles aria-hidden /> : null}
       {pending ? "Setting up your demo trip…" : children}
     </Button>

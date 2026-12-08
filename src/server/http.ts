@@ -5,7 +5,7 @@ import { ZodError, type ZodTypeAny, type z } from "zod";
 import type { ApiErrorBody } from "@/lib/contracts";
 import { DomainError } from "@/lib/domain";
 import { ApiError } from "@/server/errors";
-import { isDuplicateKeyError } from "@/server/db";
+import { getDb, isDuplicateKeyError } from "@/server/db";
 
 export interface RouteContext<P> {
   params: P;
@@ -14,6 +14,7 @@ export interface RouteContext<P> {
 type RouteFn<P> = (req: NextRequest, ctx: RouteContext<P>) => Promise<unknown>;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const WARM_HEADER = "x-ts-warm";
 
 /**
  * Wraps a route handler: CSRF checks for mutating requests, uniform error
@@ -24,6 +25,12 @@ export function handler<P = Record<string, string>>(fn: RouteFn<P>) {
   return async (req: NextRequest, ctx: RouteContext<P>): Promise<Response> => {
     let res: Response;
     try {
+      if (req.headers.get(WARM_HEADER) === "1") {
+        // Warm-up ping from the landing page: boot this function and open the database
+        // connection, but run no handler code, so the visitor's real request skips the cold start.
+        await getDb();
+        return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store, max-age=0" } });
+      }
       if (!SAFE_METHODS.has(req.method.toUpperCase())) assertSameOrigin(req);
       const out = await fn(req, ctx ?? ({ params: {} } as RouteContext<P>));
       res = out instanceof Response ? out : NextResponse.json(out ?? { ok: true });

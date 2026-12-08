@@ -63,7 +63,13 @@ export function getClient(): Promise<MongoClient> {
 export async function getDb(): Promise<Db> {
   const client = await getClient();
   const db = client.db(dbName());
-  await ensureIndexes(db);
+  if (process.env.VERCEL) {
+    // Indexes already exist after the first deploy; waiting on 14 no-op createIndex calls
+    // would add their round trips to every cold start. Failures are retried next cold start.
+    void ensureIndexes(db).catch(() => undefined);
+  } else {
+    await ensureIndexes(db);
+  }
   return db;
 }
 

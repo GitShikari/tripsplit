@@ -38,7 +38,6 @@ function minutesBetween(a: string, b: string): number {
   return Math.round((istInstant(db, tb).getTime() - istInstant(da, ta).getTime()) / 60_000);
 }
 
-const randomPassword = () => randomBytes(24).toString("base64url");
 
 /**
  * Inserts the PDF's Rajasthan sample trip for four existing users. Dates are
@@ -273,14 +272,17 @@ export async function createSampleTrip(users: PersonaUsers, opts: { isDemo: bool
   return trip;
 }
 
+const DEMO_PASSWORD_HASH = "$2b$11$mnWKv0vyEMMqqu5iOp0hbuYmLFxS5cPbYRngLq6crx/Mt0H5Du1ia";
+
 /** Four throw-away users sharing a demoGroup, plus their own copy of the sample trip. */
 export async function createDemoSandbox(): Promise<{ trip: TripDoc; users: PersonaUsers }> {
   const { users } = await collections();
   const demoGroup = randomBytes(9).toString("base64url");
   const suffix = randomBytes(4).toString("hex").slice(0, 6);
-  // One random, never-revealed password for the whole sandbox: nobody can log in with it,
-  // and hashing once keeps the endpoint fast.
-  const passwordHash = await hashPassword(randomPassword());
+  // Sandbox accounts are only ever entered through the demo session cookie, so they share a
+  // fixed hash of a random password that was discarded when this line was written. Hashing per
+  // request would add several hundred milliseconds of CPU to the "Try the live demo" button.
+  const passwordHash = DEMO_PASSWORD_HASH;
   const now = new Date();
   const docs = Object.fromEntries(
     PERSONA_KEYS.map((key): [PersonaKey, UserDoc] => [
