@@ -100,14 +100,113 @@ function requireValue(p: ParticipantInput, splitType: SplitType): number {
   return v;
 }
 
-/**
- * Computes stored splits for an expense. The returned splits are in the same
- * order as `participants`, and their amounts always sum exactly to
- * `amountMinor`. Throws DomainError with a user-facing message on bad input.
- */
-export function computeSplits(input: ComputeSplitsInput): SplitDTO[] {
-  const { amountMinor, splitType, participants, currency } = input;
+/** floor(amount / n) each; leftover units go one each to the ids that sort first. */
+function splitEqual(amountMinor: number, participants: ParticipantInput[]): SplitDTO[] {
+  const ids = participants.map((p) => p.userId);
+  const n = participants.length;
+  const base = Math.floor(amountMinor / n);
+  const remainder = amountMinor - base * n;
+  const bonus = new Set([...ids].sort(compareIds).slice(0, remainder));
+  return participants.map((p) => ({
+    userId: p.userId,
+    amountMinor: base + (bonus.has(p.userId) ? 1 : 0),
+    value: null,
+  }));
+}
 
+/** Each value is that person's share in minor units; the values must add up to the amount. */
+function splitExact(amountMinor: number, participants: ParticipantInput[], currency: Currency | undefined): SplitDTO[] {
+  let sum = 0;
+  let anyPositive = false;
+  const values = participants.map((p) => {
+    const v = requireValue(p, "exact");
+    if (!Number.isSafeInteger(v)) {
+      throw new DomainError("INVALID_SPLIT", "Exact amounts must be whole minor units (no fractions of a paisa/cent).", {
+        userId: p.userId,
+      });
+    }
+    if (v > MAX_AMOUNT_MINOR) {
+      throw new DomainError("INVALID_SPLIT", "One of the exact amounts is too large.", { userId: p.userId });
+    }
+    if (v > 0) anyPositive = true;
+    sum += v;
+    return v;
+  });
+  if (!anyPositive) {
+    throw new DomainError("INVALID_SPLIT", "At least one person must have an amount above zero.");
+  }
+  if (sum !== amountMinor) {
+    const diff = amountMinor - sum;
+    const detail =
+      diff > 0 ? `${fmt(diff, currency)} is still unassigned` : `they are ${fmt(-diff, currency)} over the total`;
+    throw new DomainError(
+      "INVALID_SPLIT",
+      `The exact amounts add up to ${fmt(sum, currency)}, but the expense is ${fmt(amountMinor, currency)} — ${detail}.`,
+      { sumMinor: sum, amountMinor, differenceMinor: diff },
+    );
+  }
+  return participants.map((p, i) => ({ userId: p.userId, amountMinor: values[i] ?? 0, value: p.value ?? 0 }));
+}
+
+/** Percentages (up to 2 decimals) that total exactly 100, allocated by largest remainder. */
+function splitPercent(amountMinor: number, participants: ParticipantInput[]): SplitDTO[] {
+  const ids = participants.map((p) => p.userId);
+  const bps = participants.map((p) => {
+    const v = requireValue(p, "percent");
+    const bp = toHundredths(v);
+    if (bp === null) {
+      throw new DomainError("INVALID_SPLIT", "Percentages can have at most 2 decimal places.", { userId: p.userId });
+    }
+    if (bp === 0) {
+      throw new DomainError(
+        "INVALID_SPLIT",
+        "Everyone in a percentage split needs more than 0% — remove people who shouldn't pay.",
+        { userId: p.userId },
+      );
+    }
+    if (bp > PERCENT_TOTAL_BP) {
+      throw new DomainError("INVALID_SPLIT", "A percentage can't be more than 100%.", { userId: p.userId });
+    }
+    return bp;
+  });
+  const total = bps.reduce((a, b) => a + b, 0);
+  if (total !== PERCENT_TOTAL_BP) {
+    const shown = (total / HUNDREDTHS).toFixed(2).replace(/\.?0+$/, "");
+    throw new DomainError("INVALID_SPLIT", `Percentages must add up to exactly 100% (they add up to ${shown}%).`, {
+      totalPercent: total / HUNDREDTHS,
+    });
+  }
+  const shares = allocateLargestRemainder(amountMinor, ids, bps);
+  return participants.map((p, i) => ({ userId: p.userId, amountMinor: shares[i] ?? 0, value: p.value ?? 0 }));
+}
+
+/** Positive weights (up to 2 decimals), allocated by largest remainder. */
+function splitShares(amountMinor: number, participants: ParticipantInput[]): SplitDTO[] {
+  const ids = participants.map((p) => p.userId);
+  const weights = participants.map((p) => {
+    const v = requireValue(p, "shares");
+    const w = toHundredths(v);
+    if (w === null) {
+      throw new DomainError("INVALID_SPLIT", "Shares can have at most 2 decimal places.", { userId: p.userId });
+    }
+    if (w === 0) {
+      throw new DomainError(
+        "INVALID_SPLIT",
+        "Everyone in a shares split needs a share above 0 — remove people who shouldn't pay.",
+        { userId: p.userId },
+      );
+    }
+    if (w > MAX_SHARE_WEIGHT * HUNDREDTHS) {
+      throw new DomainError("INVALID_SPLIT", "That share is too large.", { userId: p.userId });
+    }
+    return w;
+  });
+  const shares = allocateLargestRemainder(amountMinor, ids, weights);
+  return participants.map((p, i) => ({ userId: p.userId, amountMinor: shares[i] ?? 0, value: p.value ?? 0 }));
+}
+
+/** Rejects non-positive or oversized amounts, empty participant lists and duplicate people. */
+function assertValidInput(amountMinor: number, participants: ParticipantInput[]): void {
   if (!isSafeInt(amountMinor) || amountMinor <= 0) {
     throw new DomainError("INVALID_AMOUNT", "The amount must be greater than zero.");
   }
@@ -129,108 +228,26 @@ export function computeSplits(input: ComputeSplitsInput): SplitDTO[] {
     }
     seen.add(p.userId);
   }
+}
 
-  const ids = participants.map((p) => p.userId);
+/**
+ * Computes stored splits for an expense. The returned splits are in the same
+ * order as `participants`, and their amounts always sum exactly to
+ * `amountMinor`. Throws DomainError with a user-facing message on bad input.
+ */
+export function computeSplits(input: ComputeSplitsInput): SplitDTO[] {
+  const { amountMinor, splitType, participants, currency } = input;
+  assertValidInput(amountMinor, participants);
 
   switch (splitType) {
-    case "equal": {
-      const n = participants.length;
-      const base = Math.floor(amountMinor / n);
-      const remainder = amountMinor - base * n;
-      const bonus = new Set([...ids].sort(compareIds).slice(0, remainder));
-      return participants.map((p) => ({
-        userId: p.userId,
-        amountMinor: base + (bonus.has(p.userId) ? 1 : 0),
-        value: null,
-      }));
-    }
-
-    case "exact": {
-      let sum = 0;
-      let anyPositive = false;
-      const values = participants.map((p) => {
-        const v = requireValue(p, splitType);
-        if (!Number.isSafeInteger(v)) {
-          throw new DomainError("INVALID_SPLIT", "Exact amounts must be whole minor units (no fractions of a paisa/cent).", {
-            userId: p.userId,
-          });
-        }
-        if (v > MAX_AMOUNT_MINOR) {
-          throw new DomainError("INVALID_SPLIT", "One of the exact amounts is too large.", { userId: p.userId });
-        }
-        if (v > 0) anyPositive = true;
-        sum += v;
-        return v;
-      });
-      if (!anyPositive) {
-        throw new DomainError("INVALID_SPLIT", "At least one person must have an amount above zero.");
-      }
-      if (sum !== amountMinor) {
-        const diff = amountMinor - sum;
-        const detail =
-          diff > 0 ? `${fmt(diff, currency)} is still unassigned` : `they are ${fmt(-diff, currency)} over the total`;
-        throw new DomainError(
-          "INVALID_SPLIT",
-          `The exact amounts add up to ${fmt(sum, currency)}, but the expense is ${fmt(amountMinor, currency)} — ${detail}.`,
-          { sumMinor: sum, amountMinor, differenceMinor: diff },
-        );
-      }
-      return participants.map((p, i) => ({ userId: p.userId, amountMinor: values[i] ?? 0, value: p.value ?? 0 }));
-    }
-
-    case "percent": {
-      const bps = participants.map((p) => {
-        const v = requireValue(p, splitType);
-        const bp = toHundredths(v);
-        if (bp === null) {
-          throw new DomainError("INVALID_SPLIT", "Percentages can have at most 2 decimal places.", { userId: p.userId });
-        }
-        if (bp === 0) {
-          throw new DomainError(
-            "INVALID_SPLIT",
-            "Everyone in a percentage split needs more than 0% — remove people who shouldn't pay.",
-            { userId: p.userId },
-          );
-        }
-        if (bp > PERCENT_TOTAL_BP) {
-          throw new DomainError("INVALID_SPLIT", "A percentage can't be more than 100%.", { userId: p.userId });
-        }
-        return bp;
-      });
-      const total = bps.reduce((a, b) => a + b, 0);
-      if (total !== PERCENT_TOTAL_BP) {
-        const shown = (total / HUNDREDTHS).toFixed(2).replace(/\.?0+$/, "");
-        throw new DomainError("INVALID_SPLIT", `Percentages must add up to exactly 100% (they add up to ${shown}%).`, {
-          totalPercent: total / HUNDREDTHS,
-        });
-      }
-      const shares = allocateLargestRemainder(amountMinor, ids, bps);
-      return participants.map((p, i) => ({ userId: p.userId, amountMinor: shares[i] ?? 0, value: p.value ?? 0 }));
-    }
-
-    case "shares": {
-      const weights = participants.map((p) => {
-        const v = requireValue(p, splitType);
-        const w = toHundredths(v);
-        if (w === null) {
-          throw new DomainError("INVALID_SPLIT", "Shares can have at most 2 decimal places.", { userId: p.userId });
-        }
-        if (w === 0) {
-          throw new DomainError(
-            "INVALID_SPLIT",
-            "Everyone in a shares split needs a share above 0 — remove people who shouldn't pay.",
-            { userId: p.userId },
-          );
-        }
-        if (w > MAX_SHARE_WEIGHT * HUNDREDTHS) {
-          throw new DomainError("INVALID_SPLIT", "That share is too large.", { userId: p.userId });
-        }
-        return w;
-      });
-      const shares = allocateLargestRemainder(amountMinor, ids, weights);
-      return participants.map((p, i) => ({ userId: p.userId, amountMinor: shares[i] ?? 0, value: p.value ?? 0 }));
-    }
-
+    case "equal":
+      return splitEqual(amountMinor, participants);
+    case "exact":
+      return splitExact(amountMinor, participants, currency);
+    case "percent":
+      return splitPercent(amountMinor, participants);
+    case "shares":
+      return splitShares(amountMinor, participants);
     default: {
       const never: never = splitType;
       throw new DomainError("INVALID_SPLIT", `Unknown split type "${String(never)}".`);
