@@ -52,6 +52,12 @@ Built for the **GDG IIT Patna × Hack2Skill** TripSplit challenge.
 **End-of-trip report**
 ![Report](docs/screenshots/report.png)
 
+**Payment confirmation and notifications**
+![Notifications](docs/screenshots/notifications.png)
+
+**Guided tour of the demo trip**
+![Guided tour](docs/screenshots/tour.png)
+
 **Members and cost-sharing windows**
 ![Members](docs/screenshots/members.png)
 
