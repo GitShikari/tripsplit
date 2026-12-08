@@ -17,6 +17,8 @@ export default defineConfig({
       reporter: ["text-summary", "html"],
       include: ["src/lib/**", "src/server/**", "src/app/api/**"],
       exclude: ["**/*.test.ts", "src/lib/client/**"],
+      // Floors sit a few points under the measured figures so a real drop fails CI.
+      thresholds: { lines: 90, statements: 90, functions: 88, branches: 82 },
     },
     testTimeout: 60_000,
     hookTimeout: 120_000,
